@@ -12,7 +12,7 @@ Tous les chiffres proviennent de `backend/data/processed/cache.json` (généré 
 | Couverture combinée (agence 15 km, datacenter 25 km, agent MM 3 km) | 90,06 % | Estimation |
 | Couverture mobile officielle (pondérée) | 87,13 % | Mesure officielle |
 | Population hors couverture combinée | 804 411 hab. | Estimation |
-| Points mobile money dédoublonnés | 19 788 | Mesure officielle |
+| Points mobile money (sans dédoublonnage) | 19 788 | Mesure officielle |
 | Agences télécom | 90 | Mesure officielle |
 | Cantons sans agence télécom | 352 | Mesure |
 | Zones blanches (couv. mobile < 50 %, pop ≥ 10 000) | 38 cantons · 788 216 hab. | Priorisation F26 |

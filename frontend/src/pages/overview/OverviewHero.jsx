@@ -1,7 +1,9 @@
-import { Kpi } from "../../components/ui";
+import { Kpi, Panel, Gauge } from "../../components/ui";
 import { fmt, dec, pct, compact } from "../../format";
 
 export default function OverviewHero({ agg, perimetre }) {
+  const n = Math.max(1, agg.n);
+
   return (
     <div className="ov-gauche">
       <div className="hero">
@@ -24,6 +26,18 @@ export default function OverviewHero({ agg, perimetre }) {
         <Kpi label="Points mobile money" value={fmt(agg.n_mm)} note={`${dec(agg.mm_pour_10k, 1)} pour 10 000 habitants`} />
         <Kpi label="Zones blanches" value={fmt(agg.zones_blanches)} unit="cantons" note={`${compact(agg.pop_zones_blanches)} habitants concernés`} />
       </div>
+
+      <Panel
+        title="Indicateurs clés"
+        aide={<><b>Les deux couvertures</b>Part des habitants couverts, pondérée par la population.<b>Les deux parts de cantons</b>Nombre de cantons concernés rapporté au nombre de cantons du périmètre.</>}
+      >
+        <div className="gauge-grid quatre">
+          <Gauge value={agg.couverture_combinee} label="Couverture combinée" color="var(--s1)" />
+          <Gauge value={agg.couverture_mobile} label="Couverture mobile" color="var(--s3)" />
+          <Gauge value={((agg.n - agg.cantons_sans_agence) / n) * 100} label="Cantons avec agence" />
+          <Gauge value={(agg.zones_blanches / n) * 100} label="Cantons en zone blanche" color="var(--crit)" />
+        </div>
+      </Panel>
     </div>
   );
 }

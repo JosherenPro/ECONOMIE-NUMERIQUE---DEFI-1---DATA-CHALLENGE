@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
-import { Panel, Kpi, BarList, Pill } from "../components/ui";
+import { Panel, Kpi, Pill } from "../components/ui";
 import { fmt, dec, pct, compact, levelClass } from "../format";
+import PrefecturesGraphiques from "./prefectures/PrefecturesGraphiques";
+
+const ONGLETS = [
+  ["graphiques", "Graphiques"],
+  ["tableau", "Tableau"],
+];
 
 const COLS = [
   ["prefecture", "Préfecture", "text"],
@@ -18,6 +24,7 @@ const COLS = [
 ];
 
 export default function Prefectures({ data, filters, setFilters }) {
+  const [onglet, setOnglet] = useState("graphiques");
   const [sort, setSort] = useState({ key: "population", dir: -1 });
   const [q, setQ] = useState("");
 
@@ -41,10 +48,7 @@ export default function Prefectures({ data, filters, setFilters }) {
     [data.cantons, filters.region]
   );
 
-  const topPriority = [...data.summary.prefectures]
-    .filter((p) => !filters.region || p.region === filters.region)
-    .sort((a, b) => b.score_priorite - a.score_priorite)
-    .slice(0, 12);
+  const perimetre = data.summary.prefectures.filter((p) => !filters.region || p.region === filters.region);
 
   const coverage = filteredCantons.length
     ? filteredCantons.reduce((s, c) => s + c.couverture_combinee_pct * c.population, 0) / filteredCantons.reduce((s, c) => s + c.population, 0)
@@ -66,12 +70,22 @@ export default function Prefectures({ data, filters, setFilters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c3"><Kpi label="Préfectures affichées" value={fmt(rows.length)} unit="sur 39" note={`${fmt(filteredCantons.length)} cantons`} /></div>
+        <div className="c3"><Kpi label="Préfectures affichées" value={fmt(onglet === "tableau" ? rows.length : perimetre.length)} unit="sur 39" note={`${fmt(filteredCantons.length)} cantons`} /></div>
         <div className="c3"><Kpi label="Couverture combinée" value={pct(coverage)} note="Estimation, pondérée par la population" /></div>
         <div className="c3"><Kpi label="Préfectures en priorité haute" value={fmt(data.summary.prefectures.filter((p) => p.niveau_priorite === "Haute" && (!filters.region || p.region === filters.region)).length)} unit="préf." note="Tiers supérieur des scores de priorité" /></div>
         <div className="c3"><Kpi label="Zones blanches" value={fmt(zonesBlanches.length)} unit="cantons" note={`${compact(zonesBlanches.reduce((s, c) => s + c.population, 0))} habitants`} /></div>
 
         <div className="c12">
+          <div className="tabs-row" style={{ marginBottom: 0 }}>
+            {ONGLETS.map(([k, l]) => (
+              <button type="button" key={k} className={onglet === k ? "on" : ""} aria-pressed={onglet === k} onClick={() => setOnglet(k)}>{l}</button>
+            ))}
+          </div>
+        </div>
+
+        {onglet === "graphiques" && <PrefecturesGraphiques prefectures={perimetre} />}
+
+        {onglet === "tableau" && <div className="c12">
           <Panel
             title="Tableau des préfectures"
             aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier, une ligne pour appliquer la préfecture aux autres pages.<b>Source</b>RGPH-5 2022, Géoportail national PRISE 2021/2022.</>}
@@ -110,18 +124,7 @@ export default function Prefectures({ data, filters, setFilters }) {
               </table>
             </div>
           </Panel>
-        </div>
-
-        <div className="c12">
-          <Panel
-            title="Préfectures les plus prioritaires"
-            expandable
-            aide={<><b>Score de priorité</b>Moyenne des cantons de la préfecture : population non couverte, densité et écart de service.</>}
-            lecture={topPriority.length > 0 && <><b>{topPriority[0].prefecture}</b> arrive en tête des préfectures à traiter.</>}
-          >
-            <BarList items={topPriority.map((p) => ({ label: p.prefecture, value: p.score_priorite, color: "var(--crit)" }))} format={(v) => dec(v, 1)} />
-          </Panel>
-        </div>
+        </div>}
       </div>
     </div>
   );

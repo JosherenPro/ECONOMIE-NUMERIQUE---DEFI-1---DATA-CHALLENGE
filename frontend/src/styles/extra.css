@@ -13,7 +13,15 @@
 .track > span.warn{background:var(--s4)}
 .track > span.crit{background:var(--crit)}
 
+.donut{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4)}
+.donut-rond{flex:1 1 200px;min-width:0}
+.donut-legende{display:flex;flex-direction:column;gap:8px;flex:1 1 180px}
+
 .gauge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.gauge-grid.quatre{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.region-anneau{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4)}
+.region-anneau .gauge{flex:0 0 auto}
+.region-anneau .region-chiffres{flex:1 1 140px}
 .gauge{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
 .gauge svg{display:block;max-width:100%;height:auto}
 .gauge .g-val{position:absolute;top:0;left:50%;transform:translateX(-50%);width:108px;height:108px;
@@ -74,7 +82,15 @@
 .grid > .ov-gauche,.grid > .ov-carte,.grid > .carte-large,.grid > .carte-fiche{grid-column:span 12;min-width:0}
 .ov-gauche{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ov-gauche .hero{grid-template-columns:minmax(0,1fr)}
-.ov-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-4);flex:1}
+.ov-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(200px,40%),1fr));gap:var(--sp-4)}
+.ov-gauche > .panel{flex:1}
+/* Largeurs moyennes : les voisins d'un c7 passent aussi en pleine largeur */
+@media (max-width:1180px){
+  .grid > .c7 + .c5,.grid > .c5:has(+ .c7){grid-column:span 12}
+}
+@media (min-width:861px) and (max-width:1180px){
+  .grid > .c4.tiers{grid-column:span 4}
+}
 @media (min-width:1101px){
   .grid > .ov-gauche{grid-column:span 7}
   .grid > .ov-carte{grid-column:span 5}

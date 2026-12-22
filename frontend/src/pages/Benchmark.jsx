@@ -1,5 +1,5 @@
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
-import { Panel, ChartTip, BarList } from "../components/ui";
+import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import { Panel, ChartTip, BarList, Gauge } from "../components/ui";
 import { fmt, dec, pct } from "../format";
 
 export default function Benchmark({ data }) {
@@ -14,12 +14,12 @@ export default function Benchmark({ data }) {
   }));
   const debut = series[0];
 
-  // Togo en couleur, voisins en gris
-  const classement = (cle) =>
-    [...comp]
-      .sort((a, c) => c[cle] - a[cle])
-      .map((c) => ({ label: c.pays, value: c[cle], color: c.iso === "TGO" ? "var(--accent)" : "var(--line-2)" }));
-  const rang = classement("internet_users_pct").findIndex((c) => c.color === "var(--accent)") + 1;
+  // Togo en couleur pleine, voisins estompés
+  const teinte = (iso, togo, voisin) => (
+    <Cell key={iso} fill={iso === "TGO" ? togo : voisin} fillOpacity={iso === "TGO" ? 1 : 0.55} />
+  );
+  const classement = [...comp].sort((a, c) => c.internet_users_pct - a.internet_users_pct);
+  const rang = classement.findIndex((c) => c.iso === "TGO") + 1;
 
   const ecarts = [
     ["Tous les comptes", "Femmes", tgoF.compte_femmes, "Hommes", tgoF.compte_hommes],
@@ -30,25 +30,33 @@ export default function Benchmark({ data }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c6">
+        <div className="c12">
           <Panel
-            title="Internautes : le Togo et ses voisins"
+            title="Internautes et haut débit : le Togo et ses voisins"
             expandable
-            aide={<><b>De quoi il s'agit</b>Part des habitants qui utilisent Internet, dernière année disponible.<b>Source</b>Banque mondiale.</>}
-            lecture={rang > 0 && <>Le Togo arrive <b>{rang}ᵉ sur {comp.length}</b> pays comparés.</>}
+            aide={<><b>De quoi il s'agit</b>Internautes en % de la population et abonnements au haut débit fixe pour 100 habitants, dernière année disponible.<b>Source</b>Banque mondiale.</>}
+            lecture={rang > 0 && <>Pour la part d'internautes, le Togo arrive <b>{rang}ᵉ sur {comp.length}</b> pays comparés.</>}
           >
-            <BarList max={100} items={classement("internet_users_pct")} format={(v) => pct(v)} />
-          </Panel>
-        </div>
-
-        <div className="c6">
-          <Panel
-            title="Haut débit fixe"
-            expandable
-            aide={<><b>De quoi il s'agit</b>Abonnements au haut débit fixe pour 100 habitants, dernière année disponible.<b>Source</b>Banque mondiale.</>}
-            lecture={<>Le haut débit fixe reste <b>marginal</b> au Togo.</>}
-          >
-            <BarList items={classement("broadband_p100")} format={(v) => dec(v, 2)} />
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={classement} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" vertical={false} />
+                <XAxis dataKey="pays" tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTip formatter={(v, p) => (p?.dataKey === "internet_users_pct" ? pct(v) : `${dec(v, 2)} / 100 hab.`)} />} />
+                <Bar isAnimationActive={false} dataKey="internet_users_pct" name="Internautes" fill="var(--s1)" radius={[2, 2, 0, 0]} maxBarSize={26}>
+                  {classement.map((c) => teinte(c.iso, "var(--accent)", "var(--s1)"))}
+                </Bar>
+                <Bar isAnimationActive={false} dataKey="broadband_p100" name="Haut débit fixe" fill="var(--s4)" radius={[2, 2, 0, 0]} maxBarSize={26}>
+                  {classement.map((c) => teinte(c.iso, "var(--s2)", "var(--s4)"))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="legend">
+              <span className="lg"><span className="key" style={{ background: "var(--accent)" }} />Togo : internautes (%)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Togo : haut débit (/ 100 hab.)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s1)", opacity: 0.55 }} />Voisins : internautes</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s4)", opacity: 0.55 }} />Voisins : haut débit</span>
+            </div>
           </Panel>
         </div>
 
@@ -130,17 +138,12 @@ export default function Benchmark({ data }) {
             aide={<><b>De quoi il s'agit</b>Part des adultes qui ont un compte ou utilisent le service.<b>Source</b>Global Findex 2024.</>}
             lecture={<><b>{pct(tgoF.agents_trop_loin)}</b> des adultes disent qu'un agent mobile money est trop loin.</>}
           >
-            <BarList
-              className="large"
-              max={100}
-              color="var(--s3)"
-              items={[
-                { label: "Ont un compte", value: tgoF.compte_total },
-                { label: "Paient par voie numérique", value: tgoF.paiement_numerique },
-                { label: "Épargnent par mobile", value: tgoF.epargne_mobile },
-              ]}
-              format={(v) => pct(v)}
-            />
+            <div className="gauge-grid">
+              <Gauge value={tgoF.compte_total} label="Ont un compte" color="var(--s1)" />
+              <Gauge value={tgoF.compte_mobile} label="Ont un compte mobile money" color="var(--s3)" />
+              <Gauge value={tgoF.paiement_numerique} label="Paient par voie numérique" color="var(--s4)" />
+              <Gauge value={tgoF.epargne_mobile} label="Épargnent par mobile" color="var(--s2)" />
+            </div>
           </Panel>
         </div>
       </div>

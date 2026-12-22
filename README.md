@@ -102,7 +102,7 @@ KPI_FUSION.md / KPI_DICTIONARY.md / ANALYSE_DONNEES.md   référentiels du défi
 1. Téléchargement des couches Géoportail, WorldPop, WDI et références (`scripts/download_data.py`).
 2. Construction de la maille canton (396) et correspondance 51 préfectures Géoportail ↔ 39 OCHA.
 3. Ventilation de WorldPop 2020 sur les cantons, recalage sur les totaux RGPH-5 2022.
-4. Normalisation et dédoublonnage des points, classement des opérateurs mobile money.
+4. Rattachement des points aux cantons (aucun dédoublonnage), classement des opérateurs mobile money.
 5. Zones d'influence en EPSG:32631, pondérées par la population des cellules.
 6. Indicateurs F01–F40, scores de priorité, cibles, inégalités, optimisation gloutonne.
 7. Contrôles Q1–Q4, écriture du cache JSON, des GeoJSON et du CSV.

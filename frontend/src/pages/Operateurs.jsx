@@ -3,6 +3,7 @@ import {
   ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from "recharts";
 import { Panel, Kpi, ChartTip, BarList } from "../components/ui";
+import Donut from "../components/Donut";
 import { filterCantons } from "../lib/agg";
 import { fmt, dec, compact, SERIES } from "../format";
 
@@ -16,7 +17,7 @@ export default function Operateurs({ data, filters }) {
   const total = somme(rows, "n_mobile_money");
   const part = (k) => dec((somme(rows, k) / Math.max(1, total)) * 100, 1);
   const operateurs = [
-    ["Plusieurs opérateurs", "n_mm_multi", SERIES[2]],
+    ["Togocom et Moov", "n_mm_multi", SERIES[2]],
     ["Togocom seul", "n_mm_togocom", SERIES[0]],
     ["Moov seul", "n_mm_moov", SERIES[1]],
     ["Non précisé", "n_mm_nsp", "var(--line-2)"],
@@ -42,18 +43,18 @@ export default function Operateurs({ data, filters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c4"><Kpi label="Points mobile money" value={fmt(total)} note="Sans doublons" /></div>
-        <div className="c4"><Kpi label="Cantons à un seul opérateur" value={fmt(mono.length)} unit="cantons" note="Togocom ou Moov uniquement" /></div>
-        <div className="c4"><Kpi label="Agences télécom" value={fmt(somme(rows, "n_agences"))} unit="agences" note={`Togocom ${fmt(somme(rows, "n_agences_togocom"))} · Moov ${fmt(somme(rows, "n_agences_moov"))}`} /></div>
+        <div className="c4 tiers"><Kpi label="Points mobile money" value={fmt(total)} note="Recensés au Géoportail" /></div>
+        <div className="c4 tiers"><Kpi label="Cantons à un seul opérateur" value={fmt(mono.length)} unit="cantons" note="Togocom ou Moov uniquement" /></div>
+        <div className="c4 tiers"><Kpi label="Agences télécom" value={fmt(somme(rows, "n_agences"))} unit="agences" note={`Togocom ${fmt(somme(rows, "n_agences_togocom"))} · Moov ${fmt(somme(rows, "n_agences_moov"))}`} /></div>
 
         <div className="c5">
           <Panel
             title="Points mobile money par opérateur"
             expandable
             aide={<><b>De quoi il s'agit</b>Chaque point est classé une seule fois selon les opérateurs qu'il accepte.<b>Source</b>Registre des agents, Géoportail national.</>}
-            lecture={<><b>{part("n_mm_multi")} %</b> des points acceptent plusieurs opérateurs ; {part("n_mm_togocom")} % ne prennent que Togocom et {part("n_mm_moov")} % que Moov.</>}
+            lecture={<><b>{part("n_mm_multi")} %</b> des points acceptent Togocom et Moov ; {part("n_mm_togocom")} % ne prennent que Togocom et {part("n_mm_moov")} % que Moov.</>}
           >
-            <BarList className="large" items={operateurs} />
+            <Donut items={operateurs} />
           </Panel>
         </div>
 
@@ -72,14 +73,14 @@ export default function Operateurs({ data, filters }) {
                 <Tooltip content={<ChartTip formatter={(v) => fmt(v)} />} />
                 <Bar isAnimationActive={false} dataKey="Togocom" stackId="a" fill={SERIES[0]} barSize={38} />
                 <Bar isAnimationActive={false} dataKey="Moov" stackId="a" fill={SERIES[1]} />
-                <Bar isAnimationActive={false} dataKey="Multi" stackId="a" fill={SERIES[2]} />
+                <Bar isAnimationActive={false} dataKey="Multi" name="Togocom et Moov" stackId="a" fill={SERIES[2]} />
                 <Bar isAnimationActive={false} dataKey="Nsp" name="Non précisé" stackId="a" fill="var(--line-2)" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: SERIES[0] }} />Togocom seul</span>
               <span className="lg"><span className="key" style={{ background: SERIES[1] }} />Moov seul</span>
-              <span className="lg"><span className="key" style={{ background: SERIES[2] }} />Plusieurs</span>
+              <span className="lg"><span className="key" style={{ background: SERIES[2] }} />Togocom et Moov</span>
               <span className="lg"><span className="key" style={{ background: "var(--line-2)" }} />Non précisé</span>
             </div>
           </Panel>

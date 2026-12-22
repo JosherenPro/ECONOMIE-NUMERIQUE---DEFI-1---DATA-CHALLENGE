@@ -1,5 +1,7 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { Panel, ChartTip, BarList } from "../../components/ui";
+import Donut from "../../components/Donut";
+import { PopulationCouverture, DensiteCouverture } from "./CouvertureCharts";
 import { fmt, dec, pct, compact } from "../../format";
 
 const SCENARIOS = [
@@ -11,13 +13,8 @@ const SCENARIOS = [
 const somme = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
 
 export default function OverviewCharts({ summary, rows, filters, navigate }) {
-  const regions = summary.regions
-    .filter((r) => !filters.region || r.region === filters.region)
-    .sort((a, b) => b.couverture_combinee_pct - a.couverture_combinee_pct);
-  const moinsCouverte = regions[regions.length - 1];
-
   const operateurs = [
-    ["Plusieurs opérateurs", "n_mm_multi", "var(--s3)"],
+    ["Togocom et Moov", "n_mm_multi", "var(--s3)"],
     ["Togocom seul", "n_mm_togocom", "var(--s1)"],
     ["Moov seul", "n_mm_moov", "var(--s2)"],
     ["Non précisé", "n_mm_nsp", "var(--line-2)"],
@@ -43,22 +40,12 @@ export default function OverviewCharts({ summary, rows, filters, navigate }) {
 
   return (
     <>
-      <div className="c6">
-        <Panel
-          title="Couverture combinée par région"
-          expandable
-          right={voir("regions")}
-          aide={<><b>Couverture combinée</b>Part des habitants à portée d'une agence, d'un datacenter ou d'un point mobile money. La population de chaque région est indiquée à côté de son nom.</>}
-          lecture={moinsCouverte && <>La région la moins couverte est <b>{moinsCouverte.region}</b>.</>}
-        >
-          <BarList
-            className="large"
-            max={100}
-            color="var(--accent)"
-            items={regions.map((r) => ({ label: `${r.region} · ${compact(r.population)} hab.`, value: r.couverture_combinee_pct }))}
-            format={(v) => pct(v)}
-          />
-        </Panel>
+      <div className="c7">
+        <PopulationCouverture rows={rows} maille={maille} right={voir("regions")} />
+      </div>
+
+      <div className="c5">
+        <DensiteCouverture rows={rows} />
       </div>
 
       <div className="c6">
@@ -67,9 +54,9 @@ export default function OverviewCharts({ summary, rows, filters, navigate }) {
           expandable
           right={voir("operateurs")}
           aide={<><b>De quoi il s'agit</b>Chaque point est compté une seule fois selon les opérateurs qu'il accepte.</>}
-          lecture={<><b>{dec(partMulti, 1)} %</b> des points acceptent plusieurs opérateurs.</>}
+          lecture={<><b>{dec(partMulti, 1)} %</b> des points acceptent Togocom et Moov.</>}
         >
-          <BarList className="large" items={operateurs} />
+          <Donut items={operateurs} />
         </Panel>
       </div>
 
@@ -85,9 +72,9 @@ export default function OverviewCharts({ summary, rows, filters, navigate }) {
         </Panel>
       </div>
 
-      <div className="c6">
+      <div className="c12">
         <Panel
-          title="Zone blanche : trajectoire 2030"
+          title="Zone blanche au niveau national : trajectoire 2030"
           expandable
           right={voir("recommandations")}
           aide={<><b>De quoi il s'agit</b>Habitants en zone blanche dans tout le pays, selon trois rythmes de baisse fixés par hypothèse.</>}

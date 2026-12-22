@@ -1,13 +1,28 @@
 import { useMemo } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
-import { Panel, ChartTip } from "../components/ui";
-import { fmt, dec, pct } from "../format";
+import { Panel, ChartTip, Gauge, StatLine } from "../components/ui";
+import { fmt, dec, pct, compact } from "../format";
+
+const OPERATEURS = [
+  ["n_mm_togocom", "Togocom seul", "var(--s1)"],
+  ["n_mm_moov", "Moov seul", "var(--s2)"],
+  ["n_mm_multi", "Togocom et Moov", "var(--s3)"],
+  ["n_mm_nsp", "Non précisé", "var(--line-2)"],
+];
 
 export default function Regions({ data, filters }) {
   const regions = useMemo(() => {
     if (filters.region) return data.summary.regions.filter((r) => r.region === filters.region);
     return [...data.summary.regions].sort((a, b) => b.population - a.population);
   }, [data.summary.regions, filters.region]);
+
+  const operateursParRegion = regions.map(({ region }) => {
+    const sub = data.cantons.filter((c) => c.region === region);
+    return {
+      region,
+      ...Object.fromEntries(OPERATEURS.map(([k]) => [k, sub.reduce((s, c) => s + (Number(c[k]) || 0), 0)])),
+    };
+  });
 
   const chartData = regions.map((r) => ({
     region: r.region,
@@ -19,7 +34,47 @@ export default function Regions({ data, filters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c12">
+        {regions.map((r) => (
+          <div className={filters.region ? "c5" : "c4"} key={r.region}>
+            <Panel title={r.region}>
+              <div className="region-anneau">
+                <Gauge value={r.couverture_combinee_pct} label="Couverture combinée" color="var(--s1)" />
+                <div className="region-chiffres">
+                  <StatLine k="Population" v={compact(r.population)} />
+                  <StatLine k="Points mobile money" v={fmt(r.n_mobile_money)} />
+                  <StatLine k="Zones blanches" v={fmt(r.n_zones_blanches)} />
+                </div>
+              </div>
+            </Panel>
+          </div>
+        ))}
+
+        <div className="c7">
+          <Panel
+            title="Points mobile money par région et opérateur"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Chaque barre additionne les points d'une région, découpés par opérateur accepté.<b>Source</b>Registre des agents, Géoportail national.</>}
+          >
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={operateursParRegion} layout="vertical" margin={{ top: 4, right: 12, left: 10, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => compact(v)} />
+                <YAxis type="category" dataKey="region" width={72} tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTip formatter={(v) => fmt(v)} />} />
+                {OPERATEURS.map(([k, nom, couleur]) => (
+                  <Bar key={k} isAnimationActive={false} dataKey={k} name={nom} stackId="a" fill={couleur} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="legend">
+              {OPERATEURS.map(([k, nom, couleur]) => (
+                <span className="lg" key={k}><span className="key" style={{ background: couleur }} />{nom}</span>
+              ))}
+            </div>
+          </Panel>
+        </div>
+
+        <div className={filters.region ? "c12" : "c5"}>
           <Panel
             title="Couverture par région : réseau mobile et couverture combinée"
             expandable

@@ -1,6 +1,107 @@
-# ECONOMIE-NUMERIQUE---DEFI-1---DATA-CHALLENGE
+# Atlas du numérique — Togo · Défi 1 « Économie numérique »
 
-https://datalab.gouv.tg/data-challenges/defis/economie-numerique-defi-1
+Tableau de bord fusionné du Défi 1 : couverture numérique, mobile money, opérateurs,
+services financiers, équipements et zones blanches à la maille **canton (396)**,
+avec agrégats **préfecture (39)** et **région (5)**.
 
-JosherenPro: https://github.com/JosherenPro/togo-ai-lab-challenges/tree/main/eco_num/def1, https://eco-num.streamlit.app/
-nethaneel: https://github.com/thedoombee/Atlasdunumerique, https://atlasdunumerique.vercel.app/
+- **Backend** : FastAPI + pipeline Python géospatial reproductible.
+- **Frontend** : React 19 + Vite + Leaflet + Recharts, design repris de l'Atlas Énergie-Forêt.
+- **Données** : Géoportail national (PRISE 2021/2022), RGPH-5 2022, WorldPop 2020,
+  OCHA HDX, Banque mondiale WDI + Global Findex 2024.
+
+## Démarrage rapide
+
+```bash
+# 1) Environnement Python
+python -m venv .venv
+.venv/Scripts/activate            # Windows (bash) — ou source .venv/bin/activate
+pip install -r backend/requirements.txt
+
+# 2) Télécharger les données brutes (déjà présent dans backend/data/raw)
+PYTHONPATH=backend python backend/scripts/download_data.py
+
+# 3) Construire le cache fusionné, les GeoJSON et l'export CSV
+PYTHONPATH=backend python -m app.pipeline
+
+# 4) Lancer l'API + le site (build React déjà dans frontend/dist)
+PYTHONPATH=backend python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# → http://127.0.0.1:8000
+```
+
+Pour développer le frontend avec rechargement à chaud :
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://127.0.0.1:5173, proxy /api et /data vers :8000
+npm run build      # régénère frontend/dist
+```
+
+## Pages du site
+
+| Page | Contenu |
+|---|---|
+| Vue d'ensemble | Héro population hors couverture, KPI, carte, jauges, signaux, trajectoires 2030, Lorenz |
+| Carte interactive | 396 cantons, métriques commutables, couches agences / services / mobile money / santé, fiche canton |
+| Régions | Cartes et tableau comparatif des 5 régions, opérateurs par région |
+| Préfectures | Tableau triable et filtrable des 39 préfectures |
+| Cantons & zones blanches | Classement complet, filtres, zones blanches F26, export CSV |
+| Opérateurs & mobile money | Catégories opérateurs, alertes de parité F32, mono-opérateurs, ancienneté des agences |
+| Infrastructures & proximité | F35 fibre/cuivre, F36 écoles, F37 électrification, F38 services financiers, F39 santé, F40 proximité |
+| Benchmark régional | Comparaison WDI 6 pays, séries Togo, Findex 2024 et écarts de genre |
+| Recommandations | F33 : actions priorisées, courbe d'optimisation F29, sites optimisés |
+| Méthodologie & qualité | Sources, pipeline, contrôles Q1–Q4, statuts, scénarios, limites, exports |
+
+## API
+
+| Route | Description |
+|---|---|
+| `GET /api/summary` | Synthèse nationale, régions, préfectures, inégalités, scénarios, qualité |
+| `GET /api/cantons` | Table canton complète (filtres `region`, `prefecture`, `niveau`, `zone_blanche`, `q`) |
+| `GET /api/zones-blanches` | Zones blanches triées par score de priorité |
+| `GET /api/optimisation` | Optimisation gloutonne F29 (sites, courbe) |
+| `GET /api/recommandations` | Recommandations F33 |
+| `GET /api/benchmark` | WDI + Findex 2024 |
+| `GET /api/infrastructures` | Couches F35–F40 |
+| `GET /api/methodologie` | Sources, contrôles Q1–Q4, scénarios |
+| `GET /api/export/canton.csv` | Export table canton |
+| `GET /api/export/indicateurs.json` | Export agrégats |
+| `GET /data/*.geojson` | GeoJSON de carte (cantons, préfectures, régions, points) |
+
+## Structure
+
+```
+backend/
+  scripts/download_data.py   téléchargement automatique des données brutes
+  app/config.py              constantes, rayons, seuils, scénarios
+  app/pipeline.py            pipeline fusionné (D10, F01–F40, Q1–Q4, exports)
+  app/main.py                API FastAPI + service du build React
+  data/raw/                  données brutes (ignorées par git, re-téléchargeables)
+  data/processed/            cache.json, GeoJSON, table_canton.csv (générés)
+frontend/
+  src/App.jsx                navigation, filtres globaux, thème clair/sombre
+  src/pages/                 10 pages du tableau de bord
+  src/components/            carte Leaflet, KPI, jauges, barres, panneaux
+  src/styles/                design system (tokens de l'Atlas Énergie-Forêt)
+KPI_FUSION.md / KPI_DICTIONARY.md / ANALYSE_DONNEES.md   référentiels du défi
+```
+
+## Choix méthodologiques clés
+
+- **Maille canton** : 396 cantons ; crosswalk 51 préfectures Géoportail ↔ 39 préfectures OCHA/RGPH-5.
+- **Population** : WorldPop 2020 (raster 100 m) ventilé au canton puis recalé exactement
+  sur les totaux RGPH-5 2022 par préfecture (Σ = 8 095 498).
+- **Couverture** : buffers en EPSG:32631 pondérés par la population des cellules
+  (agence 15 km, datacenter 25 km, agent mobile money 3 km), ce qui corrige le bug
+  `couverture_combinee_pct = 0` d'Atlas.
+- **Statuts** : mesure officielle / estimation / scénario explicites sur chaque KPI.
+- **Indicateurs absents** (connectivité écoles, équipement des formations sanitaires) :
+  affichés « non disponible », aucune imputation.
+- **Contrôles Q1–Q4** recalculés à chaque exécution et exposés dans l'API et la page Méthodologie.
+
+## Livrables
+
+- `backend/data/processed/table_canton.csv` — table canton complète (76 colonnes) pour le coéquipier.
+- `backend/data/processed/cache.json` — agrégats et indicateurs pour le rapport.
+- `backend/data/processed/*.geojson` — couches cartographiques.
+- Archive du dépôt ≤ 20 Mo (données brutes exclues, re-téléchargeables par script).

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Atlas du numérique au Togo — couverture mobile, mobile money, opérateurs, services financiers et zones blanches. Défi 1 Économie numérique.">
+<meta name="color-scheme" content="light dark">
+<script>
+(function () {
+  var racine = document.documentElement, choix = null;
+  try { choix = localStorage.getItem('atlas-num:theme'); } catch (e) {}
+  if (choix === 'dark' || choix === 'light') racine.setAttribute('data-theme', choix);
+  var sombre = choix ? choix === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  racine.classList.toggle('is-dark', sombre);
+  racine.style.background = sombre ? '#0D1012' : '#F6F8F7';
+})();
+</script>
+<title>Atlas du numérique — Togo · Défi 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

@@ -1,167 +1,112 @@
 import { useMemo } from "react";
 import {
-  ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from "recharts";
-import { Panel, Kpi, ChartTip, Pill, BarList } from "../components/ui";
+import { Panel, Kpi, ChartTip, BarList } from "../components/ui";
 import { filterCantons } from "../lib/agg";
-import { fmt, dec, pct, compact, SERIES } from "../format";
+import { fmt, dec, compact, SERIES } from "../format";
+
+const axe = { tick: { fontSize: 10, fill: "var(--ink-3)" }, axisLine: false, tickLine: false };
 
 export default function Operateurs({ data, filters }) {
   const rows = useMemo(() => filterCantons(data.cantons, filters), [data.cantons, filters]);
-  const nat = data.summary.national;
+  const inegalite = data.summary.inequality;
 
-  const totals = useMemo(() => {
-    const s = (k) => rows.reduce((a, c) => a + (Number(c[k]) || 0), 0);
+  const somme = (liste, k) => liste.reduce((a, c) => a + (Number(c[k]) || 0), 0);
+  const total = somme(rows, "n_mobile_money");
+  const part = (k) => dec((somme(rows, k) / Math.max(1, total)) * 100, 1);
+  const operateurs = [
+    ["Plusieurs opérateurs", "n_mm_multi", SERIES[2]],
+    ["Togocom seul", "n_mm_togocom", SERIES[0]],
+    ["Moov seul", "n_mm_moov", SERIES[1]],
+    ["Non précisé", "n_mm_nsp", "var(--line-2)"],
+  ].map(([label, k, color]) => ({ label, color, value: somme(rows, k) }));
+
+  const parRegion = [...new Set(rows.map((c) => c.region))].sort().map((region) => {
+    const sub = rows.filter((c) => c.region === region);
     return {
-      togocom: s("n_mm_togocom"),
-      moov: s("n_mm_moov"),
-      multi: s("n_mm_multi"),
-      nsp: s("n_mm_nsp"),
-      total: s("n_mobile_money"),
-      ag_togocom: s("n_agences_togocom"),
-      ag_moov: s("n_agences_moov"),
-      ag_total: s("n_agences"),
+      region,
+      Togocom: somme(sub, "n_mm_togocom"),
+      Moov: somme(sub, "n_mm_moov"),
+      Multi: somme(sub, "n_mm_multi"),
+      Nsp: somme(sub, "n_mm_nsp"),
+      total: somme(sub, "n_mobile_money"),
     };
-  }, [rows]);
+  });
+  const premiere = [...parRegion].sort((a, b) => b.total - a.total)[0];
+  const mono = rows.filter((c) => c.mono_operateur).sort((a, b) => b.score_priorite - a.score_priorite);
 
-  const pie = [
-    { name: "Multi-opérateurs", value: totals.multi, color: SERIES[2] },
-    { name: "Togocom seul", value: totals.togocom, color: SERIES[0] },
-    { name: "Non précisé", value: totals.nsp, color: "var(--line-2)" },
-    { name: "Moov seul", value: totals.moov, color: SERIES[1] },
-  ].filter((d) => d.value > 0);
-
-  const mono = useMemo(
-    () => rows.filter((c) => c.mono_operateur).sort((a, b) => b.population - a.population),
-    [rows]
-  );
-  const alerts = useMemo(
-    () => rows.filter((c) => c.alerte_parite).sort((a, b) => b.score_priorite - a.score_priorite),
-    [rows]
-  );
-
-  const byRegion = useMemo(() => {
-    const regs = [...new Set(rows.map((c) => c.region))].sort();
-    return regs.map((reg) => {
-      const sub = rows.filter((c) => c.region === reg);
-      const s = (k) => sub.reduce((a, c) => a + (Number(c[k]) || 0), 0);
-      return { region: reg, Togocom: s("n_mm_togocom"), Moov: s("n_mm_moov"), Multi: s("n_mm_multi"), Nsp: s("n_mm_nsp") };
-    });
-  }, [rows]);
-
-  const hist = data.summary.agences_anciennete?.par_annee || [];
+  const annees = data.summary.agences_anciennete?.par_annee || [];
   const jours = data.summary.agences_anciennete?.jours_ouverture || [];
 
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c3"><Kpi label="Points mobile money" value={fmt(totals.total)} unit="points" tag="Mesure" tagTone="ok" note="Registre dédoublonné" /></div>
-        <div className="c3"><Kpi label="Cantons mono-opérateur" value={fmt(rows.filter((c) => c.mono_operateur).length)} unit="cantons" tag="Parité" tagTone="est" note="Un seul opérateur présent" /></div>
-        <div className="c3"><Kpi label="Alertes de parité" value={fmt(alerts.length)} unit="cantons" tag="F32" tagTone="est" note="Prioritaires et mono-opérateur" /></div>
-        <div className="c3"><Kpi label="Agences télécom" value={fmt(totals.ag_total)} unit="agences" tag="Mesure" tagTone="ok" note={`Togocom ${fmt(totals.ag_togocom)} · Moov ${fmt(totals.ag_moov)}`} /></div>
+        <div className="c4"><Kpi label="Points mobile money" value={fmt(total)} note="Sans doublons" /></div>
+        <div className="c4"><Kpi label="Cantons à un seul opérateur" value={fmt(mono.length)} unit="cantons" note="Togocom ou Moov uniquement" /></div>
+        <div className="c4"><Kpi label="Agences télécom" value={fmt(somme(rows, "n_agences"))} unit="agences" note={`Togocom ${fmt(somme(rows, "n_agences_togocom"))} · Moov ${fmt(somme(rows, "n_agences_moov"))}`} /></div>
 
         <div className="c5">
-          <Panel title="Répartition des points mobile money" note="Chaque point est classé une seule fois selon les opérateurs acceptés." source="19 788 points · catégories opérateurs">
-            <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie isAnimationActive={false} data={pie} dataKey="value" nameKey="name" innerRadius={62} outerRadius={92} paddingAngle={2} stroke="var(--surface)" strokeWidth={2}>
-                    {pie.map((d) => <Cell key={d.name} fill={d.color} />)}
-                  </Pie>
-                  <Tooltip content={<ChartTip formatter={(v) => `${fmt(v)} (${dec((v / totals.total) * 100, 1)} %)`} />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div style={{ display: "flex", flexDirection: "column", gap: 7, fontSize: 12.5 }}>
-                {pie.map((d) => (
-                  <span className="lg" key={d.name}>
-                    <span className="keydot" style={{ background: d.color }} />
-                    {d.name} — <b>{fmt(d.value)}</b> ({dec((d.value / totals.total) * 100, 1)} %)
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="callout mt3">
-              <b>{dec((totals.multi / totals.total) * 100, 1)} %</b> des points acceptent plusieurs opérateurs, ce qui limite
-              le risque d'enfermement, mais <b>{fmt(totals.moov)}</b> points restent réservés à Moov seul contre{" "}
-              <b>{fmt(totals.togocom)}</b> à Togocom seul.
-            </div>
+          <Panel
+            title="Points mobile money par opérateur"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Chaque point est classé une seule fois selon les opérateurs qu'il accepte.<b>Source</b>Registre des agents, Géoportail national.</>}
+            lecture={<><b>{part("n_mm_multi")} %</b> des points acceptent plusieurs opérateurs ; {part("n_mm_togocom")} % ne prennent que Togocom et {part("n_mm_moov")} % que Moov.</>}
+          >
+            <BarList className="large" items={operateurs} />
           </Panel>
         </div>
 
         <div className="c7">
-          <Panel title="Points mobile money par région et opérateur" note="Empilement des catégories d'opérateurs." source="Registre opérateurs · Géoportail">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={byRegion} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <Panel
+            title="Points mobile money par région et opérateur"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Chaque barre additionne les points d'une région, découpés par opérateur accepté.<b>Source</b>Registre des agents, Géoportail national.</>}
+            lecture={premiere && <>La région <b>{premiere.region}</b> compte le plus de points.</>}
+          >
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={parRegion} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="region" tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => compact(v)} />
+                <XAxis dataKey="region" {...axe} />
+                <YAxis {...axe} tickFormatter={(v) => compact(v)} />
                 <Tooltip content={<ChartTip formatter={(v) => fmt(v)} />} />
                 <Bar isAnimationActive={false} dataKey="Togocom" stackId="a" fill={SERIES[0]} barSize={38} />
                 <Bar isAnimationActive={false} dataKey="Moov" stackId="a" fill={SERIES[1]} />
                 <Bar isAnimationActive={false} dataKey="Multi" stackId="a" fill={SERIES[2]} />
-                <Bar isAnimationActive={false} dataKey="Nsp" stackId="a" fill="var(--line-2)" radius={[2, 2, 0, 0]} />
+                <Bar isAnimationActive={false} dataKey="Nsp" name="Non précisé" stackId="a" fill="var(--line-2)" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: SERIES[0] }} />Togocom seul</span>
               <span className="lg"><span className="key" style={{ background: SERIES[1] }} />Moov seul</span>
-              <span className="lg"><span className="key" style={{ background: SERIES[2] }} />Multi</span>
-              <span className="lg"><span className="key" style={{ background: "var(--line-2)" }} />NSP</span>
+              <span className="lg"><span className="key" style={{ background: SERIES[2] }} />Plusieurs</span>
+              <span className="lg"><span className="key" style={{ background: "var(--line-2)" }} />Non précisé</span>
             </div>
           </Panel>
         </div>
 
         <div className="c6">
-          <Panel title="Alertes de parité (F32)" note="Cantons prioritaires (score ≥ 25) sans couverture complète et mono-opérateur." source="F32 · score F26">
-            {!alerts.length ? (
-              <div className="muted" style={{ fontSize: 13 }}>
-                Aucune alerte dans ce périmètre : la règle F32 exige un score de priorité ≥ 25, une population
-                non couverte et un seul opérateur présent. Les 12 cantons mono-opérateur restent sous ce seuil
-                (le plus proche : Nali, Oti-Sud, score 24,6) et sont listés ci-dessous comme cibles de rééquilibrage.
-              </div>
-            ) : (
-              <div className="tblwrap table-scroll">
-                <table className="tbl tbl-compact">
-                  <thead>
-                    <tr><th>Canton</th><th>Préfecture</th><th>Région</th><th className="n">Population</th><th className="n">Points MM</th><th>Opérateur</th><th className="n">Score</th></tr>
-                  </thead>
-                  <tbody>
-                    {alerts.map((c) => (
-                      <tr key={c.canton_id}>
-                        <td className="strong">{c.canton}</td>
-                        <td>{c.prefecture}</td>
-                        <td>{c.region}</td>
-                        <td className="n">{fmt(c.population)}</td>
-                        <td className="n">{fmt(c.n_mobile_money)}</td>
-                        <td>{c.n_mm_moov > 0 ? "Moov" : "Togocom"}</td>
-                        <td className="n">{dec(c.score_priorite, 1)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-        </div>
-
-        <div className="c6">
-          <Panel title="Cantons mono-opérateur" note="Cantons où un seul opérateur mobile money est présent (hors multi)." source="Catégories opérateurs dédoublonnées">
+          <Panel
+            title="Cantons à un seul opérateur"
+            aide={<><b>De quoi il s'agit</b>Cantons où les points mobile money ne sont rattachés qu'à Togocom, ou qu'à Moov.<b>Score de priorité</b>De 0 à 100. À partir de 25, avec des habitants non couverts, le canton est en alerte de parité.</>}
+            lecture="Classés du plus au moins prioritaire."
+          >
             <div className="tblwrap table-scroll">
               <table className="tbl tbl-compact">
                 <thead>
-                  <tr><th>Canton</th><th>Préfecture</th><th className="n">Population</th><th className="n">Points MM</th><th className="n">Togocom</th><th className="n">Moov</th></tr>
+                  <tr><th>Canton</th><th className="n">Population</th><th className="n">Togocom</th><th className="n">Moov</th><th className="n">Score</th></tr>
                 </thead>
                 <tbody>
-                  {mono.slice(0, 40).map((c) => (
+                  {mono.map((c) => (
                     <tr key={c.canton_id}>
-                      <td className="strong">{c.canton}</td>
-                      <td>{c.prefecture}</td>
+                      <td><span className="strong">{c.canton}</span><div className="muted">{c.prefecture}</div></td>
                       <td className="n">{fmt(c.population)}</td>
-                      <td className="n">{fmt(c.n_mobile_money)}</td>
                       <td className="n">{fmt(c.n_mm_togocom)}</td>
                       <td className="n">{fmt(c.n_mm_moov)}</td>
+                      <td className="n">{dec(c.score_priorite, 1)}</td>
                     </tr>
                   ))}
+                  {!mono.length && <tr><td colSpan={5} className="muted">Aucun canton à un seul opérateur dans ce périmètre.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -169,30 +114,54 @@ export default function Operateurs({ data, filters }) {
         </div>
 
         <div className="c6">
-          <Panel title="Ancienneté des agences télécom" note="Année de création déclarée dans la campagne PRISE (90 agences)." source="Géoportail national · etab_creation_date">
-            {hist.length ? (
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={hist} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--grid)" vertical={false} />
-                  <XAxis dataKey="annee" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
-                  <Tooltip content={<ChartTip formatter={(v) => `${v} agences`} />} />
-                  <Bar isAnimationActive={false} dataKey="n" name="Agences" fill="var(--s1)" radius={[2, 2, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : <div className="muted">Données non renseignées.</div>}
+          <Panel
+            title="Concentration des points mobile money"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Part cumulée des points quand on classe les cantons du moins doté au mieux doté (courbe de Lorenz), pour tout le pays. Plus la courbe est creuse, plus les points sont concentrés.</>}
+            lecture={<>Les 10 % de cantons les mieux dotés détiennent <b>{dec(inegalite.top10_part_pct, 1)} %</b> des points (indice de Gini : {dec(inegalite.gini_mm, 3)}).</>}
+          >
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={inegalite.lorenz || []} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" />
+                <XAxis type="number" dataKey="part_cantons" domain={[0, 100]} {...axe} tickFormatter={(v) => `${dec(v, 0)} %`} />
+                <YAxis domain={[0, 100]} {...axe} tickFormatter={(v) => `${v} %`} />
+                <Tooltip content={<ChartTip formatter={(v) => `${dec(v, 1)} %`} />} />
+                <Line isAnimationActive={false} type="monotone" dataKey="part_points" name="Part cumulée des points" stroke="var(--s2)" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
           </Panel>
         </div>
 
         <div className="c6">
-          <Panel title="Jours d'ouverture des agences" note="Nombre de jours déclarés ouverts par semaine." source="Géoportail national · etab_jour">
+          <Panel
+            title="Année d'ouverture des agences télécom"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Année de création déclarée pendant la campagne PRISE, pour tout le pays.<b>Source</b>Géoportail national.</>}
+            lecture={<>L'année n'est renseignée que pour <b>{fmt(annees.reduce((s, h) => s + (Number(h.n) || 0), 0))} agences</b>.</>}
+          >
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={annees} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" vertical={false} />
+                <XAxis dataKey="annee" {...axe} />
+                <YAxis allowDecimals={false} {...axe} />
+                <Tooltip content={<ChartTip formatter={(v) => `${v} agences`} />} />
+                <Bar isAnimationActive={false} dataKey="n" name="Agences" fill="var(--s1)" radius={[2, 2, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+        </div>
+
+        <div className="c6">
+          <Panel
+            title="Jours d'ouverture des agences"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Nombre de jours déclarés ouverts par semaine, pour tout le pays.<b>Source</b>Géoportail national.</>}
+            lecture={<>Les jours d'ouverture sont renseignés pour <b>{fmt(jours.reduce((s, j) => s + j.n, 0))} agences</b>.</>}
+          >
             <BarList
               items={jours.map((j) => ({ label: `${j.jours} jours / semaine`, value: j.n, color: "var(--s3)" }))}
               format={(v) => `${v} agences`}
             />
-            <div className="note-fig mt3">
-              {fmt(jours.reduce((s, j) => s + j.n, 0))} agences renseignées · {jours.find((j) => j.jours === 7)?.n || 0} ouvertes 7 jours sur 7.
-            </div>
           </Panel>
         </div>
       </div>

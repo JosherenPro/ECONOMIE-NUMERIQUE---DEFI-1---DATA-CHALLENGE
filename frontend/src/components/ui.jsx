@@ -1,46 +1,74 @@
-import { fmt, dec, pct } from "../format";
+import { useEffect, useState } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { fmt, dec } from "../format";
 
-export function Panel({ title, note, source, right, children, className = "" }) {
+export function Aide({ children }) {
   return (
-    <div className={`panel ${className}`}>
-      <div className="panel-head">
-        <div>
-          <div className="panel-title">{title}</div>
-          {note && <div className="panel-note">{note}</div>}
-        </div>
-        {right && <div className="panel-sel">{right}</div>}
-      </div>
-      <div className="panel-body">{children}</div>
-      {source && <div className="src">{source}</div>}
-    </div>
+    <button type="button" className="aide" aria-label="À propos de cette figure">
+      ?
+      <span className="aide-bulle" role="tooltip">{children}</span>
+    </button>
   );
 }
 
-export function Kpi({ label, value, unit, note, tag, tagTone = "", spark, icon }) {
+export function Panel({ title, aide, lecture, right, children, className = "", expandable = false }) {
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    document.body.classList.add("fige");
+    const onKey = (e) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.dispatchEvent(new Event("resize"));
+    return () => {
+      document.body.classList.remove("fige");
+      window.removeEventListener("keydown", onKey);
+      window.dispatchEvent(new Event("resize"));
+    };
+  }, [expanded]);
+
+  return (
+    <>
+      {expanded && <div className="voile" onClick={() => setExpanded(false)} aria-hidden="true" />}
+      <div className={`panel ${expandable ? "extensible" : ""} ${expanded ? "agrandi" : ""} ${className}`}>
+        <div className="panel-head">
+          <div>
+            <div className="panel-title">
+              {aide && <Aide>{aide}</Aide>}
+              {title}
+            </div>
+          </div>
+          {right && <div className="panel-sel">{right}</div>}
+        </div>
+        <div className="panel-body">{children}</div>
+        {lecture && <div className="src">{lecture}</div>}
+        {expandable && (
+          <button
+            type="button"
+            className="agrandir"
+            onClick={() => setExpanded((v) => !v)}
+            title={expanded ? "Réduire (Échap)" : "Agrandir"}
+            aria-label={expanded ? "Réduire la figure" : "Agrandir la figure"}
+          >
+            {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Kpi({ label, value, unit, note }) {
   return (
     <div className="kpi">
-      <div className="kpi-top">
-        <div className="kpi-label">{label}</div>
-        {tag && <span className={`kpi-tag ${tagTone}`}>{tag}</span>}
-      </div>
+      <div className="kpi-label">{label}</div>
       <div className="kpi-val">
         {value}
         {unit && <span className="kpi-unit">{unit}</span>}
       </div>
-      {note && (
-        <div className="kpi-delta">
-          <span className="dot" style={{ background: "var(--accent)" }} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{note}</span>
-        </div>
-      )}
-      {spark && (
-        <div className="kpi-spark" aria-hidden="true">
-          {spark.map((v, i) => (
-            <i key={i} style={{ height: `${Math.max(12, Math.min(100, v))}%` }} />
-          ))}
-        </div>
-      )}
-      {icon && <span className="kpi-ico haut">{icon}</span>}
+      {note && <div className="kpi-delta">{note}</div>}
     </div>
   );
 }
@@ -86,10 +114,10 @@ export function Gauge({ value, max = 100, label, sub, color = "var(--accent)", s
   );
 }
 
-export function BarList({ items, color = "var(--s1)", format = fmt, unit = "" }) {
-  const max = Math.max(...items.map((i) => Number(i.value) || 0), 1);
+export function BarList({ items, color = "var(--s1)", format = fmt, unit = "", max: maxOverride, className = "" }) {
+  const max = maxOverride ?? Math.max(...items.map((i) => Number(i.value) || 0), 1);
   return (
-    <div className="bar-list">
+    <div className={`bar-list ${className}`}>
       {items.map((it, idx) => (
         <div className="bar-row" key={it.label + idx} title={`${it.label} : ${format(it.value)}${unit}`}>
           <div className="bl">{it.label}</div>
@@ -107,16 +135,6 @@ export function BarList({ items, color = "var(--s1)", format = fmt, unit = "" })
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-export function Signal({ level, tone, text, value }) {
-  return (
-    <div className="signal">
-      <span className={`sev sev-${tone}`}>{level}</span>
-      <div className="txt">{text}</div>
-      <div className="num">{value}</div>
     </div>
   );
 }
@@ -144,7 +162,7 @@ export function ChartTip({ active, payload, label, formatter }) {
           <span style={{ width: 8, height: 8, borderRadius: 2, background: p.color || p.fill }} />
           <span style={{ color: "var(--ink-2)" }}>{p.name}</span>
           <b style={{ marginLeft: "auto", fontFamily: "var(--f-mono)", fontSize: 12 }}>
-            {formatter ? formatter(p.value) : fmt(p.value)}
+            {formatter ? formatter(p.value, p) : fmt(p.value)}
           </b>
         </div>
       ))}

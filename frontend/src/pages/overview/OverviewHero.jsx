@@ -1,0 +1,29 @@
+import { Kpi } from "../../components/ui";
+import { fmt, dec, pct, compact } from "../../format";
+
+export default function OverviewHero({ agg, perimetre }) {
+  return (
+    <div className="ov-gauche">
+      <div className="hero">
+        <div>
+          <div className="eyebrow">Habitants hors couverture combinée · {perimetre}</div>
+          <div className="hero-val" style={{ marginTop: 10 }}>
+            {fmt(agg.population_non_couverte)}
+            <span className="u">habitants</span>
+          </div>
+          <p className="hero-say">
+            Ils vivent à plus de 15 km d'une agence télécom, à plus de 25 km d'un datacenter et à plus de 3 km d'un
+            point mobile money. Par ailleurs, <b>{fmt(agg.cantons_sans_agence)} cantons</b> n'ont aucune agence télécom.
+          </p>
+        </div>
+      </div>
+
+      <div className="ov-kpis">
+        <Kpi label="Population" value={fmt(agg.population)} unit="hab." note="Recensement RGPH-5 2022" />
+        <Kpi label="Couverture combinée" value={pct(agg.couverture_combinee)} note={`Estimation · réseau mobile : ${pct(agg.couverture_mobile)}`} />
+        <Kpi label="Points mobile money" value={fmt(agg.n_mm)} note={`${dec(agg.mm_pour_10k, 1)} pour 10 000 habitants`} />
+        <Kpi label="Zones blanches" value={fmt(agg.zones_blanches)} unit="cantons" note={`${compact(agg.pop_zones_blanches)} habitants concernés`} />
+      </div>
+    </div>
+  );
+}

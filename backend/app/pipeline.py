@@ -3,626 +3,66 @@
 Produit un cache unique (processed/cache.json), les GeoJSON de carte et un
 export CSV de la table canton. Toutes les valeurs sont recalculées à partir de
 backend/data/raw (téléchargé par scripts/download_data.py).
+
+Les étapes sont découpées en modules thématiques :
+- app.geo       : géographies, population WorldPop/RGPH-5, rattachement des points
+- app.spatial   : buffers de couverture, optimisation gloutonne F29, marchés sans MM
+- app.analytics : Gini/Lorenz, Duncan, benchmark WDI/Findex, agrégations & comptages
+- app.export    : sérialisation JSON et export GeoJSON
 """
 from __future__ import annotations
 
 import json
 import math
-import re
-import unicodedata
 from datetime import datetime, timezone
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-import rasterio
-from rasterio.features import rasterize
-from pyproj import Transformer
-from scipy.spatial import cKDTree
-from shapely.geometry import Point, mapping, shape
-from shapely.ops import unary_union
 
 from app import config
-
-# --------------------------------------------------------------------------
-# Helpers
-# --------------------------------------------------------------------------
-
-def akey(value) -> str:
-    if value is None:
-        return ""
-    text = str(value).lower().strip().replace("-", " ").replace("_", " ")
-    text = unicodedata.normalize("NFD", text)
-    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
-    return " ".join(text.split())
-
-
-ALIASES = {
-    "lome commune": "Golfe",
-    "naki ouest": "Kpendjal-Ouest",
-    "plaine du mo": "Mô",
-    "agoe nyive": "Agoè-Nyivé",
-    "akebou": "Akébou",
-    "anie": "Anié",
-    "ave": "Avé",
-    "cinkasse": "Cinkassé",
-    "keran": "Kéran",
-    "kpele": "Kpélé",
-    "tandjoare": "Tandjoaré",
-    "tone": "Tône",
-    "kpendjal ouest": "Kpendjal-Ouest",
-}
+from app.analytics import (
+    _agences_history,
+    _canonical_key,
+    _count_values,
+    _normalize_label,
+    aggregate,
+    cible_agences,
+    duncan,
+    gini_lorenz,
+    load_benchmark,
+)
+from app.export import _json_default, _round_geom_coords, _write_json, export_geojson
+from app.geo import (
+    akey,
+    attach_canton,
+    compute_population,
+    count_by_canton,
+    features_to_gdf,
+    indicator_values,
+    load_all_points,
+    load_geographies,
+    points_from_layer,
+    read_geojson,
+    safe_round,
+    shapes_from_layer,
+)
+from app.spatial import _markets_without_mm, compute_coverage, optimise_sites
 
 
-def read_geojson(path):
-    return gpd.read_file(path)
+def milliers(n):
+    """Entier avec l'espace insécable comme séparateur de milliers (usage français)."""
+    return f"{n:,}".replace(",", "\u00a0")
 
 
-def features_to_gdf(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
-    feats = data.get("features", [])
-    rows, geoms = [], []
-    for f in feats:
-        p = f.get("properties") or {}
-        g = f.get("geometry")
-        if not g:
-            continue
-        rows.append(p)
-        geoms.append(shape(g))
-    if not rows:
-        return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
-    return gpd.GeoDataFrame(rows, geometry=geoms, crs="EPSG:4326")
-
-
-def points_from_layer(name):
-    """GeoJSON points -> DataFrame lon/lat + properties (sans géométrie)."""
-    data = json.loads((config.GEO_RAW / f"{name}.geojson").read_text(encoding="utf-8"))
-    rows = []
-    for i, f in enumerate(data.get("features", [])):
-        g = f.get("geometry") or {}
-        if g.get("type") != "Point":
-            continue
-        lon, lat = g["coordinates"][:2]
-        p = dict(f.get("properties") or {})
-        p["_lon"] = float(lon)
-        p["_lat"] = float(lat)
-        p["_i"] = i
-        rows.append(p)
-    return pd.DataFrame(rows)
-
-
-def shapes_from_layer(name):
-    """Polygones/lignes (marchés, routes) -> GeoDataFrame."""
-    return features_to_gdf(config.GEO_RAW / f"{name}.geojson")
-
-
-def indicator_values(name):
-    path = config.IND_RAW / f"{name}.json"
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    try:
-        gj = json.loads(data.get("geojson") or "{}")
-    except Exception:
-        return {}
-    out = {}
-    for f in gj.get("features", []):
-        p = f.get("properties") or {}
-        cid = p.get("canton_id") or p.get("canton_id_bdd")
-        val = p.get("valeur")
-        if cid and val is not None:
-            out[str(cid)] = float(val)
-    return out
-
-
-def safe_round(x, n=2):
-    if x is None:
-        return None
-    try:
-        if math.isnan(x) or math.isinf(x):
-            return None
-    except TypeError:
-        return None
-    return round(float(x), n)
-
-
-# --------------------------------------------------------------------------
-# Géographies & crosswalk
-# --------------------------------------------------------------------------
-
-def load_geographies():
-    rgph = pd.read_csv(config.REF_RAW / "prefectures_population_rgph5_2022.csv")
-    rgph["key"] = rgph["prefecture"].map(akey)
-    rgph_map = dict(zip(rgph["key"], rgph["prefecture"]))
-    rgph["canon"] = rgph["prefecture"]
-
-    ocha = read_geojson(config.REF_RAW / "togo_admin2_boundaries.geojson")
-    if ocha.crs is None:
-        ocha = ocha.set_crs("EPSG:4326")
-    ocha["adm2_key"] = ocha["adm2_name"].map(akey)
-    ocha["canon"] = ocha["adm2_key"].map(
-        lambda k: rgph_map.get(akey(ALIASES.get(k, k)))
+def limite_couverture_nulle(cantons):
+    nuls = cantons["couverture_mobile_pct"] == 0
+    return (
+        f"À l'inverse, {int(nuls.sum())} cantons sont à 0 % de couverture alors que "
+        f"{int((nuls & (cantons['n_mobile_money'] > 0)).sum())} d'entre eux ont des points mobile money, "
+        f"et {int((nuls & cantons['zone_blanche']).sum())} des {int(cantons['zone_blanche'].sum())} zones blanches "
+        "sont dans ce cas : ces 0 sont peut-être des valeurs non renseignées."
     )
-    ocha = ocha[ocha["canon"].notna()].copy()
-    ocha["region"] = ocha["adm1_name"].str.strip()
-    pref = ocha.dissolve(by="canon", aggfunc={"region": "first"}).reset_index()
-    pref = pref.rename(columns={"canon": "prefecture"})
-    pref = pref.merge(rgph[["prefecture", "population_total", "population_male", "population_female"]],
-                      on="prefecture", how="left")
-    pref_proj = pref.to_crs(config.EPSG_COUNTRY)
-    pref["area_km2"] = (pref_proj.geometry.area / 1e6).round(2)
-    pref["densite"] = (pref["population_total"] / pref["area_km2"]).round(1)
-    pref = pref[["prefecture", "region", "population_total", "population_male",
-                 "population_female", "area_km2", "densite", "geometry"]]
-
-    regions = pref.dissolve(by="region", aggfunc={"population_total": "sum"}).reset_index()
-    reg_proj = regions.to_crs(config.EPSG_COUNTRY)
-    regions["area_km2"] = (reg_proj.geometry.area / 1e6).round(2)
-    regions["densite"] = (regions["population_total"] / regions["area_km2"]).round(1)
-
-    cantons = read_geojson(config.REF_RAW / "cantons_projetA.geojson")
-    if cantons.crs is None:
-        cantons = cantons.set_crs("EPSG:4326")
-    cantons = cantons[["canton_id", "canton", "commune", "prefecture", "region", "geometry"]].copy()
-    cantons = cantons.rename(columns={"prefecture": "prefecture_gp", "region": "region_gp"})
-    cantons["prefecture"] = cantons["prefecture_gp"].map(
-        lambda v: rgph_map.get(akey(v)) if akey(v) in rgph_map else None
-    )
-    # croisement spatial pour les 12 cantons dont la préfecture Géoportail est un code
-    missing = cantons["prefecture"].isna()
-    if missing.any():
-        pts = cantons.loc[missing].to_crs(config.EPSG_COUNTRY).copy()
-        pts["geometry"] = pts.representative_point()
-        right = pref.to_crs(config.EPSG_COUNTRY)[["prefecture", "geometry"]].rename(
-            columns={"prefecture": "pref_name"})
-        joined = gpd.sjoin(pts, right, predicate="within", how="left")
-        joined = joined[~joined.index.duplicated(keep="first")]
-        cantons.loc[missing, "prefecture"] = joined["pref_name"].values
-    cantons["region"] = cantons["prefecture"].map(
-        pref.set_index("prefecture")["region"].to_dict()
-    )
-    # fallback spatial pour région si encore manquant
-    if cantons["region"].isna().any():
-        miss = cantons["region"].isna()
-        pts = cantons.loc[miss].to_crs(config.EPSG_COUNTRY).copy()
-        pts["geometry"] = pts.representative_point()
-        right = pref.to_crs(config.EPSG_COUNTRY)[["prefecture", "region", "geometry"]].rename(
-            columns={"prefecture": "pref_name", "region": "reg_name"})
-        j = gpd.sjoin(pts, right, predicate="within", how="left")
-        j = j[~j.index.duplicated(keep="first")]
-        cantons.loc[miss, "prefecture"] = j["pref_name"].values
-        cantons.loc[miss, "region"] = j["reg_name"].values
-    assert cantons["prefecture"].notna().all(), "crosswalk incomplet"
-    cproj = cantons.to_crs(config.EPSG_COUNTRY)
-    cantons["area_km2"] = (cproj.geometry.area / 1e6).round(2)
-    cantons = cantons[["canton_id", "canton", "commune", "prefecture", "region",
-                       "prefecture_gp", "area_km2", "geometry"]]
-    return cantons, pref, regions, rgph
-
-
-# --------------------------------------------------------------------------
-# Population WorldPop recalée RGPH-5
-# --------------------------------------------------------------------------
-
-def compute_population(cantons, pref, rgph):
-    tif_path = config.POP_RAW / "tgo_ppp_2020_UNadj_constrained.tif"
-    with rasterio.open(tif_path) as src:
-        arr = src.read(1).astype("float64")
-        transform = src.transform
-        h, w = arr.shape
-        src_crs = src.crs
-    arr = np.where(np.isfinite(arr) & (arr > 0), arr, 0.0)
-
-    # grille de cantons (rasterisée en 4326 sur la grille WorldPop)
-    shapes = ((geom, i + 1) for i, geom in enumerate(cantons.geometry))
-    canton_grid = rasterize(shapes, out_shape=(h, w), transform=transform,
-                            fill=0, dtype="int32", all_touched=False)
-    # cellules utiles
-    mask = arr > 0
-    rows, cols = np.nonzero(mask)
-    vals = arr[rows, cols]
-    cids = canton_grid[rows, cols]
-    valid = cids > 0
-    rows, cols, vals, cids = rows[valid], cols[valid], vals[valid], cids[valid]
-
-    xs, ys = rasterio.transform.xy(transform, rows, cols, offset="center")
-    tr = Transformer.from_crs(src_crs, f"EPSG:{config.EPSG_COUNTRY}", always_xy=True)
-    px, py = tr.transform(np.asarray(xs), np.asarray(ys))
-
-    wp_canton = np.bincount(cids, weights=vals, minlength=len(cantons) + 1)[1:]
-    cantons = cantons.copy()
-    cantons["population_worldpop"] = wp_canton.round(0)
-    rgph_map = rgph.set_index("prefecture")["population_total"].to_dict()
-    pref_wp = cantons.groupby("prefecture")["population_worldpop"].sum()
-    factors = {p: rgph_map[p] / pref_wp[p] if pref_wp[p] > 0 else 1.0 for p in pref_wp.index}
-    cantons["facteur_calage"] = cantons["prefecture"].map(factors).round(6)
-    cantons["population"] = (cantons["population_worldpop"] * cantons["facteur_calage"]).round(0).astype(int)
-    # correction résiduelle pour tomber exactement sur les totaux RGPH-5
-    diff = rgph_map.copy()
-    for p, grp in cantons.groupby("prefecture"):
-        ecart = int(rgph_map[p] - grp["population"].sum())
-        if ecart:
-            idx = grp["population"].idxmax()
-            cantons.loc[idx, "population"] += ecart
-    cantons["densite_hab_km2"] = (cantons["population"] / cantons["area_km2"]).round(1)
-
-    # facteur par cellule (pour la couverture)
-    cell_factor = np.ones(len(cantons) + 1)
-    for i, (_, r) in enumerate(cantons.iterrows()):
-        cell_factor[i + 1] = r["facteur_calage"]
-    pop_cell = vals * cell_factor[cids]
-
-    grid = {
-        "canton_ids": cids.astype("int32"),
-        "pop_cell": pop_cell,
-        "px": px, "py": py,
-        "raw_total": float(vals.sum()),
-    }
-    return cantons, grid
-
-
-# --------------------------------------------------------------------------
-# Points & comptages
-# --------------------------------------------------------------------------
-
-def attach_canton(df, cantons):
-    """Assigne chaque point à un canton (within, puis nearest pour les exclus)."""
-    gdf = gpd.GeoDataFrame(
-        df.copy(),
-        geometry=[Point(lon, lat) for lon, lat in zip(df["_lon"], df["_lat"])],
-        crs="EPSG:4326",
-    )
-    j = gpd.sjoin(gdf, cantons[["canton_id", "geometry"]], predicate="within", how="left")
-    j = j[~j.index.duplicated(keep="first")]
-    outside = j["canton_id"].isna()
-    n_out = int(outside.sum())
-    if n_out:
-        jn = gpd.sjoin_nearest(gdf.loc[outside], cantons[["canton_id", "geometry"]], how="left")
-        jn = jn[~jn.index.duplicated(keep="first")]
-        j.loc[outside, "canton_id"] = jn["canton_id"].values
-    return pd.DataFrame(j.drop(columns="geometry")), n_out
-
-
-def load_all_points(cantons):
-    layers = {}
-    outside_report = {}
-    for name in ["agences_telecom", "agences_moov", "agences_togocom", "agences_canalplus",
-                 "datacenters", "agents_mobile_money", "banques", "microfinance", "poste",
-                 "distributeurs", "assurances", "agences_ceet", "agences_tde",
-                 "ecoles_primaires", "enseignement_superieur", "formations_sanitaires"]:
-        df = points_from_layer(name)
-        if df.empty:
-            layers[name] = df
-            outside_report[name] = 0
-            continue
-        df, n_out = attach_canton(df, cantons)
-        layers[name] = df
-        outside_report[name] = n_out
-    # marchés = polygones -> centroïdes
-    marches = shapes_from_layer("marches")
-    cent = marches.to_crs(config.EPSG_COUNTRY).geometry.centroid.to_crs("EPSG:4326")
-    marches["_lon"] = cent.x.values
-    marches["_lat"] = cent.y.values
-    mdf = pd.DataFrame(marches.drop(columns="geometry"))
-    mg = gpd.GeoDataFrame(mdf, geometry=[Point(x, y) for x, y in zip(mdf["_lon"], mdf["_lat"])],
-                          crs="EPSG:4326")
-    j = gpd.sjoin(mg, cantons[["canton_id", "geometry"]], predicate="within", how="left")
-    j = j[~j.index.duplicated(keep="first")]
-    outside = j["canton_id"].isna()
-    if outside.any():
-        jn = gpd.sjoin_nearest(mg.loc[outside], cantons[["canton_id", "geometry"]], how="left")
-        jn = jn[~jn.index.duplicated(keep="first")]
-        j.loc[outside, "canton_id"] = jn["canton_id"].values
-    outside_report["marches"] = int(outside.sum())
-    layers["marches"] = pd.DataFrame(j.drop(columns="geometry"))
-    return layers, outside_report
-
-
-def count_by_canton(df, col_name, cantons, condition=None):
-    if df is None or df.empty:
-        return pd.Series(0, index=cantons["canton_id"], name=col_name)
-    sub = df if condition is None else df[condition]
-    s = sub.groupby("canton_id").size().reindex(cantons["canton_id"], fill_value=0)
-    s.name = col_name
-    return s
-
-
-# --------------------------------------------------------------------------
-# Couverture (buffers sur cellules de population)
-# --------------------------------------------------------------------------
-
-def compute_coverage(cantons, grid, layers):
-    px, py = grid["px"], grid["py"]
-    cids = grid["canton_ids"]
-    pop = grid["pop_cell"]
-    n = len(cantons)
-    tr = Transformer.from_crs("EPSG:4326", f"EPSG:{config.EPSG_COUNTRY}", always_xy=True)
-
-    def xy(df):
-        if df is None or df.empty:
-            return np.empty((0, 2))
-        x, y = tr.transform(df["_lon"].to_numpy(), df["_lat"].to_numpy())
-        return np.column_stack([x, y])
-
-    mm_xy = xy(layers["agents_mobile_money"])
-    ag_xy = xy(layers["agences_telecom"])
-    dc_xy = xy(layers["datacenters"])
-
-    def dist_to(xy_pts):
-        if len(xy_pts) == 0:
-            return np.full(len(px), np.inf)
-        tree = cKDTree(xy_pts)
-        d, _ = tree.query(np.column_stack([px, py]), k=1)
-        return d
-
-    d_mm = dist_to(mm_xy)
-    d_ag = dist_to(ag_xy)
-    d_dc = dist_to(dc_xy)
-    masks = {
-        "mm_1km": d_mm <= 1000,
-        "mm_5km": d_mm <= 5000,
-        "agence_5km": d_ag <= 5000,
-        "agence_15km": d_ag <= config.RADII_KM["agence"] * 1000,
-        "datacenter_25km": d_dc <= config.RADII_KM["datacenter"] * 1000,
-        "agent_3km": d_mm <= config.RADII_KM["agent_mobile_money"] * 1000,
-    }
-    masks["combined"] = masks["agence_15km"] | masks["datacenter_25km"] | masks["agent_3km"]
-
-    totals = np.bincount(cids, weights=pop, minlength=n + 1)[1:]
-    out = {}
-    for k, m in masks.items():
-        covered = np.bincount(cids, weights=pop * m, minlength=n + 1)[1:]
-        out[k] = np.where(totals > 0, covered / totals * 100.0, 0.0)
-    cov = pd.DataFrame(out, index=cantons["canton_id"])
-    cov.columns = [f"cov_{c}" for c in cov.columns]
-    return cov, totals
-
-
-# --------------------------------------------------------------------------
-# Optimisation gloutonne (F29)
-# --------------------------------------------------------------------------
-
-def optimise_sites(cantons, grid, layers, k_max=300):
-    px, py = grid["px"], grid["py"]
-    cids = grid["canton_ids"]
-    pop = grid["pop_cell"]
-    tr = Transformer.from_crs("EPSG:4326", f"EPSG:{config.EPSG_COUNTRY}", always_xy=True)
-
-    mm = layers["agents_mobile_money"]
-    mx, my = tr.transform(mm["_lon"].to_numpy(), mm["_lat"].to_numpy())
-    tree_cells = cKDTree(np.column_stack([px, py]))
-    if len(mx):
-        mm_tree = cKDTree(np.column_stack([mx, my]))
-        d, _ = mm_tree.query(np.column_stack([px, py]), k=1)
-        covered = d <= 1000.0
-    else:
-        covered = np.zeros(len(px), dtype=bool)
-
-    markets = layers["marches"]
-    if markets.empty:
-        return {"sites": [], "curve": [], "k": 0}
-    kx, ky = tr.transform(markets["_lon"].to_numpy(), markets["_lat"].to_numpy())
-    cell_lists = tree_cells.query_ball_point(np.column_stack([kx, ky]), r=1000.0)
-    # index inverse cellule -> marchés
-    inv = {}
-    for mi, cells in enumerate(cell_lists):
-        for c in cells:
-            inv.setdefault(c, []).append(mi)
-    weights = np.where(covered, 0.0, pop)
-    gains = np.array([weights[cells].sum() for cells in cell_lists])
-
-    chosen = []
-    used = np.zeros(len(kx), dtype=bool)
-    base_uncovered = float(weights.sum())
-    for step in range(min(k_max, len(kx))):
-        mi = int(np.argmax(gains))
-        g = float(gains[mi])
-        if g <= 0 or used[mi]:
-            break
-        used[mi] = True
-        chosen.append((mi, g))
-        for c in cell_lists[mi]:
-            w = weights[c]
-            if w > 0:
-                weights[c] = 0.0
-                for mj in inv.get(c, []):
-                    if not used[mj]:
-                        gains[mj] -= w
-        gains[mi] = -1.0
-
-    total_pop = float(pop.sum())
-    sites = []
-    cum = 0.0
-    cum_at = {}
-    for rank, (mi, g) in enumerate(chosen, start=1):
-        cum += g
-        if rank in (25, 50, 100, 200, 300):
-            cum_at[rank] = (cum, (total_pop - (base_uncovered - cum)) / total_pop * 100.0)
-        row = markets.iloc[mi]
-        sites.append({
-            "rang": rank,
-            "marche": str(row.get("marche_nom") or row.get("nom_localite") or "Marché"),
-            "localite": str(row.get("nom_localite") or ""),
-            "canton_id": row.get("canton_id"),
-            "lon": safe_round(row["_lon"], 5),
-            "lat": safe_round(row["_lat"], 5),
-            "gain_hab": int(round(g)),
-        })
-    # rattacher noms canton / préfecture / région
-    cmap = cantons.set_index("canton_id")[["canton", "prefecture", "region"]].to_dict("index")
-    for s in sites:
-        info = cmap.get(s["canton_id"], {})
-        s["canton"] = info.get("canton", "")
-        s["prefecture"] = info.get("prefecture", "")
-        s["region"] = info.get("region", "")
-    curve = []
-    for k in (25, 50, 100, 200, 300):
-        if k in cum_at:
-            c, pct = cum_at[k]
-        else:
-            c = sum(s["gain_hab"] for s in sites[:k])
-            pct = (total_pop - (base_uncovered - c)) / total_pop * 100.0
-        curve.append({"sites": k, "population_supplementaire": int(round(c)),
-                      "couverture_pct": round(pct, 1)})
-    base_cov = (total_pop - base_uncovered) / total_pop * 100.0
-    return {
-        "k": len(sites), "rayon_km": 1.0,
-        "couverture_actuelle_pct": round(base_cov, 1),
-        "couverture_finale_pct": round(curve[-1]["couverture_pct"], 1) if curve else round(base_cov, 1),
-        "population_supplementaire": int(round(sum(s["gain_hab"] for s in sites))),
-        "sites": sites, "curve": curve,
-    }
-
-
-# --------------------------------------------------------------------------
-# Indices & inégalités
-# --------------------------------------------------------------------------
-
-def gini_lorenz(values):
-    v = np.sort(np.asarray(values, dtype=float))
-    n = len(v)
-    if n == 0 or v.sum() == 0:
-        return 0.0, [], 0.0
-    cum = np.cumsum(v) / v.sum()
-    gini = 1.0 - np.sum((np.arange(1, n + 1) / n - np.arange(0, n) / n) * (cum + np.concatenate([[0], cum[:-1]])))
-    # points de Lorenz (20 points + extrémités)
-    idx = np.linspace(0, n - 1, 21).round().astype(int)
-    lorenz = [{"part_cantons": round((i + 1) / n * 100, 1), "part_points": round(cum[i] * 100, 2)}
-              for i in sorted(set(idx))]
-    k10 = max(1, int(round(n * 0.10)))
-    top10 = v[-k10:].sum() / v.sum() * 100.0
-    return round(float(gini), 3), lorenz, round(float(top10), 1)
-
-
-def duncan(df, value_col, by):
-    if by:
-        g = df.groupby(by)[["population", value_col]].sum()
-    else:
-        g = pd.DataFrame({"population": [df["population"].sum()], value_col: [df[value_col].sum()]})
-    tp, tv = g["population"].sum(), g[value_col].sum()
-    if tp == 0 or tv == 0:
-        return 0.0
-    return round(float(0.5 * np.abs(g["population"] / tp - g[value_col] / tv).sum()), 3)
-
-
-# --------------------------------------------------------------------------
-# Benchmark / Findex
-# --------------------------------------------------------------------------
-
-def load_benchmark():
-    countries = ["TGO", "BEN", "BFA", "CIV", "GHA", "SEN"]
-    names = {"TGO": "Togo", "BEN": "Bénin", "BFA": "Burkina Faso", "CIV": "Côte d'Ivoire",
-             "GHA": "Ghana", "SEN": "Sénégal"}
-    codes = {
-        "internet_users_pct": "IT.NET.USER.ZS",
-        "mobile_subs_p100": "IT.CEL.SETS.P2",
-        "broadband_p100": "IT.NET.BBND.P2",
-        "gdp_pc": "NY.GDP.PCAP.CD",
-        "population": "SP.POP.TOTL",
-    }
-    comparison = []
-    for iso in countries:
-        row = {"iso": iso, "pays": names[iso]}
-        for col, code in codes.items():
-            path = config.WB_RAW / f"wb_{code}.json"
-            if not path.exists():
-                row[col] = None
-                continue
-            data = json.loads(path.read_text(encoding="utf-8"))
-            rows = [r for r in (data[1] if len(data) > 1 and data[1] else [])
-                    if r.get("countryiso3code") == iso and r.get("value") is not None]
-            rows.sort(key=lambda r: r["date"], reverse=True)
-            row[col] = round(rows[0]["value"], 2) if rows else None
-        comparison.append(row)
-
-    def tgo_series(code):
-        path = config.WB_RAW / f"wb_{code}.json"
-        if not path.exists():
-            return []
-        data = json.loads(path.read_text(encoding="utf-8"))
-        rows = [r for r in (data[1] if len(data) > 1 and data[1] else [])
-                if r.get("countryiso3code") == "TGO" and r.get("value") is not None]
-        return [{"year": int(r["date"]), "value": round(r["value"], 2)} for r in sorted(rows, key=lambda r: r["date"])]
-
-    # bloc Findex 2024 : valeurs consolidées du projet A (source Global Findex 2024)
-    a_path = config.REF_RAW / "indicators_projetA.json"
-    findex = {}
-    if a_path.exists():
-        a = json.loads(a_path.read_text(encoding="utf-8"))
-        findex = a.get("worldbank", {}).get("findex", {})
-    return {
-        "comparison": comparison,
-        "series_internet": {"TGO": tgo_series("IT.NET.USER.ZS")},
-        "series_mobile": {"TGO": tgo_series("IT.CEL.SETS.P2")},
-        "series_broadband": {"TGO": tgo_series("IT.NET.BBND.P2")},
-        "findex": findex,
-        "last_year": 2024,
-        "source": "Banque mondiale WDI (API, 2000-2024) ; Global Findex 2024",
-    }
-
-
-# --------------------------------------------------------------------------
-# Agrégats
-# --------------------------------------------------------------------------
-
-def aggregate(df, by=None):
-    """Agrégats cohérents (sommes puis ratios, jamais moyenne de ratios)."""
-    if by is None:
-        groups = [(None, df)]
-    else:
-        groups = list(df.groupby(by))
-    rows = []
-    for key, g in groups:
-        pop = g["population"].sum()
-        area = g["area_km2"].sum()
-        mm = g["n_mobile_money"].sum()
-        ag = g["n_agences"].sum()
-        dc = g["n_datacenters"].sum()
-        row = {
-            "population": int(pop),
-            "area_km2": round(area, 2),
-            "densite_hab_km2": round(pop / area, 1) if area else None,
-            "n_cantons": int(len(g)),
-            "n_agences": int(ag),
-            "n_datacenters": int(dc),
-            "n_mobile_money": int(mm),
-            "n_mm_togocom": int(g["n_mm_togocom"].sum()),
-            "n_mm_moov": int(g["n_mm_moov"].sum()),
-            "n_mm_multi": int(g["n_mm_multi"].sum()),
-            "n_mm_nsp": int(g["n_mm_nsp"].sum()),
-            "n_banques": int(g["n_banques"].sum()),
-            "n_microfinance": int(g["n_microfinance"].sum()),
-            "n_postes": int(g["n_postes"].sum()),
-            "n_distributeurs": int(g["n_distributeurs"].sum()),
-            "n_marches": int(g["n_marches"].sum()),
-            "n_ecoles": int(g["n_ecoles"].sum()),
-            "n_superieur": int(g["n_superieur"].sum()),
-            "n_sante": int(g["n_sante"].sum()),
-            "n_assurances_layer": int(g["n_assurances_layer"].sum()),
-            "n_agences_ceet": int(g["n_agences_ceet"].sum()),
-            "n_agences_tde": int(g["n_agences_tde"].sum()),
-            "habitants_par_mm": round(pop / mm, 1) if mm else None,
-            "habitants_par_agence": round(pop / ag, 1) if ag else None,
-            "agents_par_1000": round(mm * 1000 / pop, 2) if pop else None,
-            "mm_pour_10k": round(mm * 10000 / pop, 2) if pop else None,
-            "agences_pour_100k": round(ag * 100000 / pop, 2) if pop else None,
-            "couverture_mobile_ponderee_pct": round(
-                (g["couverture_mobile_pct"] * g["population"]).sum() / pop, 2) if pop else 0.0,
-            "couverture_combinee_pct": round(
-                (g["couverture_combinee_pct"] * g["population"]).sum() / pop, 2) if pop else 0.0,
-            "population_non_couverte": int(round(g["population_non_couverte"].sum())),
-            "densite_non_couverte": round(g["population_non_couverte"].sum() / area, 1) if area else 0.0,
-            "ecart_service_mobile": round(max(0.0, g["ecart_service_mobile"].mean()), 2),
-            "n_zones_blanches": int(g["zone_blanche"].sum()),
-            "pop_zones_blanches": int(g["population"].where(g["zone_blanche"], 0).sum()),
-            "fibre_enterree_km": round(g["fibre_enterree_m"].sum() / 1000, 1),
-            "fibre_aerien_km": round(g["fibre_aerien_m"].sum() / 1000, 1),
-            "adsl_cuivre_km": round(g["adsl_cuivre_m"].sum() / 1000, 1),
-        }
-        if key is not None:
-            row[by] = key
-        rows.append(row)
-    return rows
 
 
 def run():
@@ -739,13 +179,10 @@ def run():
     })
     c["indice_acces"] = (comps.mean(axis=1) * 100).round(1)
 
-    # cibles F28
+    # cibles F28 (points mobile money ; les agences se calculent par préfecture)
     nat_ratio_mm = c["population"].sum() / c["n_mobile_money"].sum()
-    nat_ratio_ag = c["population"].sum() / c["n_agences"].sum()
     c["target_agents"] = np.ceil(c["population"] / nat_ratio_mm).astype(int)
     c["missing_agents"] = np.maximum(0, c["target_agents"] - c["n_mobile_money"])
-    c["target_agences"] = np.maximum(1, np.ceil(c["population"] / nat_ratio_ag).astype(int))
-    c["missing_agences"] = np.maximum(0, c["target_agences"] - c["n_agences"])
 
     # parité opérateurs F32
     tog_only = (c["n_mm_togocom"] > 0) & (c["n_mm_moov"] == 0) & (c["n_mm_multi"] == 0)
@@ -760,7 +197,7 @@ def run():
     c["part_habitants_gt10km_financier_pct"] = (
         c["habitants_gt10km_financier"] / c["population"].replace(0, np.nan) * 100
     ).fillna(0).round(2)
-    c["part_fibre_terrestre_km"] = ((c["fibre_enterree_m"] + c["adsl_cuivre_m"]) / 1000).round(1)
+    c["part_fibre_terrestre_km"] = ((c["fibre_enterree_m"] + c["fibre_aerien_m"] + c["adsl_cuivre_m"]) / 1000).round(1)
     c["sans_service_proximite"] = (
         (c["habitants_lt5km_poste_pct"] < 50)
         & (c["habitants_lt5km_ceet_pct"] < 50)
@@ -791,7 +228,7 @@ def run():
         "population_non_couverte", "densite_non_couverte", "ecart_service_mobile",
         "score_priorite", "niveau_priorite", "indice_acces", "distance_route_km",
         "zone_blanche", "mono_operateur", "alerte_parite",
-        "target_agents", "missing_agents", "target_agences", "missing_agences",
+        "target_agents", "missing_agents",
         "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m", "part_fibre_terrestre_km",
         "habitants_lt5km_ceet_pct", "habitants_lt5km_tde_pct", "habitants_lt5km_poste_pct",
         "indice_services_proximite", "sans_service_proximite",
@@ -841,6 +278,9 @@ def run():
     pref_agg = aggregate(c, "prefecture")
     national = aggregate(c, None)[0]
 
+    # F28 agences : cible par préfecture, pas par canton
+    cible_agences(pref_agg, national)
+
     # niveau de priorité agrégé préfecture
     pref_region = pref.set_index("prefecture")["region"].to_dict()
     pref_scores = c.groupby("prefecture")[["score_priorite", "indice_acces"]].mean().round(1).to_dict("index")
@@ -878,6 +318,7 @@ def run():
     national["superieur_par_region"] = {
         r: int(c.loc[c["region"] == r, "n_superieur"].sum()) for r in sorted(c["region"].unique())}
     national["indice_services_proximite_moyen"] = round(float(c["indice_services_proximite"].mean()), 1)
+    national["cantons_sans_service_proximite"] = int(c["sans_service_proximite"].sum())
     national["habitants_lt5km_poste_pct"] = round(
         (c["habitants_lt5km_poste_pct"] * c["population"]).sum() / c["population"].sum(), 1)
     national["habitants_lt5km_ceet_pct"] = round(
@@ -931,7 +372,7 @@ def run():
             "territoire": s["canton"], "prefecture": s["prefecture"], "region": s["region"],
             "quantite": 1, "unite": "point MM", "impact_incremental": s["gain_hab"],
             "priorite": cinfo["niveau_priorite"] if cinfo is not None else "Moyenne",
-            "justification": f"Marché « {s['marche']} » : {s['gain_hab']:,} habitants gagnés à moins de 1 km (rang {s['rang']}).",
+            "justification": f"Marché « {s['marche']} » : {milliers(s['gain_hab'])} habitants gagnés à moins de 1 km (rang {s['rang']}).",
             "source_kpi": "F29 / F30",
         })
         rid += 1
@@ -1020,7 +461,7 @@ def run():
             "adsl_cuivre_km": round(c["adsl_cuivre_m"].sum() / 1000, 1),
             "cantons_fibre": int((c["fibre_enterree_m"] + c["fibre_aerien_m"] > 0).sum()),
             "top_cantons": c.loc[pd.to_numeric(c["part_fibre_terrestre_km"], errors="coerce").nlargest(10).index][
-                ["canton", "prefecture", "region", "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m"]
+                ["canton", "prefecture", "region", "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m", "part_fibre_terrestre_km"]
             ].to_dict("records"),
         },
         "F36": {
@@ -1066,7 +507,7 @@ def run():
             "statut": "couche de points (2 271 formations) — indicateurs d'équipement non disponibles",
             "n_formations_sanitaires": int(c["n_sante"].sum()),
             "par_type": _count_values(layers["formations_sanitaires"], "etablissement_type"),
-            "par_secteur": _count_values(layers["formations_sanitaires"], "secteur"),
+            "par_secteur": _count_values(layers["formations_sanitaires"], "secteur", normalize_key=True),
             "par_region": [
                 {"region": r, "n_sante": int(c.loc[c["region"] == r, "n_sante"].sum())}
                 for r in sorted(c["region"].unique())
@@ -1101,11 +542,11 @@ def run():
             "statut": "OK" if (int(c["population"].sum()) == 8095498 and mm_sum == 19788
                               and int(c["n_agences"].sum()) == 90 and 0 < national["couverture_combinee_pct"] <= 100) else "ECHEC",
             "controles": [
-                {"nom": "Σ population cantons = RGPH-5", "valeur": f"{int(c['population'].sum()):,}", "attendu": "8 095 498",
+                {"nom": "Σ population cantons = RGPH-5", "valeur": milliers(int(c['population'].sum())), "attendu": "8 095 498",
                  "ok": int(c["population"].sum()) == 8095498},
-                {"nom": "Σ catégories MM = total points", "valeur": f"{mm_sum:,}", "attendu": "19 788", "ok": mm_sum == 19788},
+                {"nom": "Σ catégories MM = total points", "valeur": milliers(mm_sum), "attendu": "19 788", "ok": mm_sum == 19788},
                 {"nom": "Σ agences = total", "valeur": f"{int(c['n_agences'].sum())}", "attendu": "90", "ok": int(c["n_agences"].sum()) == 90},
-                {"nom": "Couverture combinée > 0", "valeur": f"{national['couverture_combinee_pct']} %", "attendu": "> 0",
+                {"nom": "Couverture combinée > 0", "valeur": f"{national['couverture_combinee_pct']} %".replace(".", ","), "attendu": "> 0",
                  "ok": national["couverture_combinee_pct"] > 0},
                 {"nom": "Population couverte ≤ population", "valeur": "OK",
                  "attendu": "≤ 100 %", "ok": bool((c["couverture_combinee_pct"].between(0, 100)).all())},
@@ -1130,7 +571,6 @@ def run():
             "WorldPop 2020 (raster 100 m, clé de ventilation recalée)",
             "OCHA HDX COD-AB v02 (limites administratives)",
             "Banque mondiale WDI 2000–2024 · Global Findex 2024",
-            "Projet A (JosherenPro) : cantons, Findex consolidé, référence méthode",
         ],
         "coverage_radii_km": config.RADII_KM,
         "proximity_radii_km": config.PROXIMITY_RADII_KM,
@@ -1142,10 +582,10 @@ def run():
         },
         "limites": [
             "Campagne PRISE 2021/2022 : les effectifs peuvent avoir évolué depuis.",
-            "Couche CANAL+ vide en open data ; champs d'enquête détaillés majoritairement non renseignés.",
-            "Couverture mobile officielle à 20 km : surestime probablement la couverture réelle.",
-            "WorldPop 2020 recalé sur RGPH-5 2022 : la répartition interne reste une estimation.",
-            "Les indicateurs de connectivité des écoles et d'équipement des formations sanitaires sont vides dans l'open data.",
+            "Couverture du réseau mobile mesurée à 20 km : elle surestime probablement l'usage réel.",
+            limite_couverture_nulle(c),
+            "WorldPop 2020 recalé sur RGPH-5 2022 : la répartition par canton reste une estimation.",
+            "Vides ou presque dans l'open data : couche CANAL+, connectivité des écoles, équipement des centres de santé, champs d'enquête détaillés.",
         ],
         "counts": {
             "cantons": len(c), "prefectures": len(pref), "regions": len(regions),
@@ -1186,155 +626,6 @@ def run():
           f"({(config.PROCESSED_DIR / 'cache.json').stat().st_size / 1e6:.2f} Mo)")
     return cache
 
-
-def _count_values(df, col):
-    if df is None or df.empty or col not in df.columns:
-        return []
-    vc = df[col].fillna("Non précisé").astype(str).value_counts()
-    return [{"nom": k, "valeur": int(v)} for k, v in vc.items()]
-
-
-def _markets_without_mm(markets, layers):
-    mm = layers["agents_mobile_money"]
-    if markets.empty or mm is None or mm.empty:
-        return pd.Series(True, index=markets.index)
-    tr = Transformer.from_crs("EPSG:4326", f"EPSG:{config.EPSG_COUNTRY}", always_xy=True)
-    mx, my = tr.transform(markets["_lon"].to_numpy(), markets["_lat"].to_numpy())
-    px, py = tr.transform(mm["_lon"].to_numpy(), mm["_lat"].to_numpy())
-    tree = cKDTree(np.column_stack([px, py]))
-    d, _ = tree.query(np.column_stack([mx, my]), k=1)
-    return pd.Series(d > 1000.0, index=markets.index)
-
-
-def _agences_history(ag):
-    if ag is None or ag.empty:
-        return {"par_annee": [], "jours_ouverture": []}
-    years = {}
-    for v in ag.get("etab_creation_date", []):
-        s = str(v).strip()
-        if re.fullmatch(r"(19|20)\d{2}", s):
-            years[s] = years.get(s, 0) + 1
-    par_annee = [{"annee": int(k), "n": v} for k, v in sorted(years.items())]
-    jours = {}
-    for v in ag.get("etab_jour", []):
-        s = str(v)
-        if s.startswith("{"):
-            n = len([x for x in s.strip("{}").split(",") if x.strip()])
-            jours[n] = jours.get(n, 0) + 1
-    return {"par_annee": par_annee,
-            "jours_ouverture": [{"jours": k, "n": v} for k, v in sorted(jours.items())]}
-
-
-def _round_geom_coords(obj):
-    if isinstance(obj, list):
-        if obj and isinstance(obj[0], (int, float)):
-            return [round(float(x), 5) for x in obj]
-        return [_round_geom_coords(x) for x in obj]
-    return obj
-
-
-def export_geojson(cantons, c_out, pref, regions, layers):
-    out = config.PROCESSED_DIR
-    # cantons : géométrie simplifiée + propriétés clés pour la carte
-    props_cols = ["canton_id", "canton", "prefecture", "region", "population", "densite_hab_km2",
-                  "couverture_mobile_pct", "couverture_combinee_pct", "score_priorite",
-                  "niveau_priorite", "indice_acces", "zone_blanche", "n_mobile_money", "n_agences",
-                  "n_ecoles", "n_sante", "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m",
-                  "indice_services_proximite", "habitants_gt10km_financier", "niveau_priorite"]
-    gj = json.loads(cantons.to_json())
-    by_id = c_out.set_index("canton_id").to_dict("index")
-    feats = []
-    for f in gj["features"]:
-        cid = str(f["properties"]["canton_id"])
-        p = by_id.get(cid, {})
-        props = {k: p.get(k) for k in props_cols}
-        props["canton_id"] = cid
-        feats.append({"type": "Feature", "properties": props,
-                      "geometry": {"type": f["geometry"]["type"],
-                                   "coordinates": _round_geom_coords(f["geometry"]["coordinates"])}})
-    _write_json(out / "cantons.geojson", {"type": "FeatureCollection", "features": feats})
-
-    # préfectures & régions
-    pref_agg = json.loads((out / "cache.json").read_text(encoding="utf-8"))
-    pref_map = {r["prefecture"]: r for r in pref_agg["prefectures"]}
-    reg_map = {r["region"]: r for r in pref_agg["regions"]}
-    pj = json.loads(pref.to_json())
-    for f in pj["features"]:
-        name = f["properties"]["prefecture"]
-        f["properties"].update(pref_map.get(name, {}))
-        f["geometry"]["coordinates"] = _round_geom_coords(f["geometry"]["coordinates"])
-    _write_json(out / "prefectures.geojson", pj)
-    rj = json.loads(regions.to_json())
-    for f in rj["features"]:
-        f["properties"].update(reg_map.get(f["properties"]["region"], {}))
-        f["geometry"]["coordinates"] = _round_geom_coords(f["geometry"]["coordinates"])
-    _write_json(out / "regions.geojson", rj)
-
-    # points (propriétés allégées)
-    def export_points(name, cols, out_name):
-        df = layers.get(name)
-        if df is None or df.empty:
-            _write_json(out / f"{out_name}.geojson", {"type": "FeatureCollection", "features": []})
-            return
-        feats = []
-        for _, r in df.iterrows():
-            props = {}
-            for col in cols:
-                if col in df.columns:
-                    v = r.get(col)
-                    props[col] = None if pd.isna(v) else (v.item() if hasattr(v, "item") else v)
-            feats.append({"type": "Feature", "properties": props,
-                          "geometry": {"type": "Point", "coordinates": [round(float(r["_lon"]), 5), round(float(r["_lat"]), 5)]}})
-        _write_json(out / f"{out_name}.geojson", {"type": "FeatureCollection", "features": feats})
-
-    export_points("agences_telecom", ["etab_nom", "activite_categorie", "canton_id", "etab_jour", "etab_creation_date"], "points_agences")
-    export_points("datacenters", ["etab_nom", "canton_id", "terrain"], "points_datacenters")
-    export_points("agents_mobile_money", ["operateur", "canton_id"], "points_mobile_money")
-    export_points("formations_sanitaires", ["nom_fs", "etablissement_type", "secteur", "canton_id"], "points_sante")
-    export_points("ecoles_primaires", ["etablissement_nom", "canton_id"], "points_ecoles")
-    # services : plusieurs couches réunies avec un champ type
-    services = []
-    for name, label, cols in [
-        ("banques", "banque", ["etab_nom", "canton_id"]),
-        ("microfinance", "microfinance", ["etab_nom", "canton_id"]),
-        ("poste", "poste", ["etab_nom", "canton_id"]),
-        ("distributeurs", "distributeur", ["etab_nom", "canton_id"]),
-        ("assurances", "assurance", ["etab_nom", "canton_id"]),
-        ("agences_ceet", "ceet", ["etab_nom", "canton_id"]),
-        ("agences_tde", "tde", ["etab_nom", "canton_id"]),
-        ("marches", "marche", ["marche_nom", "nom_localite", "canton_id"]),
-        ("enseignement_superieur", "superieur", ["etab_nom", "canton_id"]),
-    ]:
-        df = layers.get(name)
-        if df is None or df.empty:
-            continue
-        for _, r in df.iterrows():
-            props = {"type": label}
-            for col in cols:
-                v = r.get(col)
-                if isinstance(v, float) and math.isnan(v):
-                    v = None
-                props[col] = v.item() if hasattr(v, "item") else v
-            services.append({"type": "Feature", "properties": props,
-                             "geometry": {"type": "Point", "coordinates": [round(float(r["_lon"]), 5), round(float(r["_lat"]), 5)]}})
-    _write_json(out / "points_services.geojson", {"type": "FeatureCollection", "features": services})
-
-
-def _json_default(o):
-    if isinstance(o, np.integer):
-        return int(o)
-    if isinstance(o, np.floating):
-        return None if not np.isfinite(o) else float(o)
-    if isinstance(o, np.bool_):
-        return bool(o)
-    if hasattr(o, "item"):
-        return o.item()
-    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
-
-
-def _write_json(path, obj):
-    path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":"),
-                               default=_json_default, allow_nan=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

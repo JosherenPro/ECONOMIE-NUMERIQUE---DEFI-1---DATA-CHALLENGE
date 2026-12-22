@@ -13,7 +13,11 @@ __pycache__/
 frontend/node_modules/
 frontend/.vite/
 
+# Version statique générée par backend/scripts/exporter_statique.py
+build/
+
 # Divers
+.vercel
 .env
 .DS_Store
 Thumbs.db

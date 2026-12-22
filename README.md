@@ -37,20 +37,31 @@ npm run dev        # http://127.0.0.1:5173, proxy /api et /data vers :8000
 npm run build      # régénère frontend/dist
 ```
 
+## Déploiement (Vercel)
+
+Le site en ligne est une copie statique : les réponses de l'API sont écrites en fichiers.
+Un `git push` ne redéploie pas, il faut relancer :
+
+```bash
+cd frontend && npm run build && cd ..
+PYTHONPATH=backend python backend/scripts/exporter_statique.py
+cd build/site && vercel deploy --prod
+```
+
 ## Pages du site
 
 | Page | Contenu |
 |---|---|
-| Vue d'ensemble | Héro population hors couverture, KPI, carte, jauges, signaux, trajectoires 2030, Lorenz |
+| Vue d'ensemble | Population hors couverture, 4 indicateurs, carte, un graphique par thème (régions, opérateurs, distance aux services financiers, trajectoire 2030) |
 | Carte interactive | 396 cantons, métriques commutables, couches agences / services / mobile money / santé, fiche canton |
-| Régions | Cartes et tableau comparatif des 5 régions, opérateurs par région |
-| Préfectures | Tableau triable et filtrable des 39 préfectures |
-| Cantons & zones blanches | Classement complet, filtres, zones blanches F26, export CSV |
-| Opérateurs & mobile money | Catégories opérateurs, alertes de parité F32, mono-opérateurs, ancienneté des agences |
-| Infrastructures & proximité | F35 fibre/cuivre, F36 écoles, F37 électrification, F38 services financiers, F39 santé, F40 proximité |
+| Régions | Couverture mobile et combinée, tableau comparatif des 5 régions |
+| Préfectures | Tableau triable des 39 préfectures, préfectures prioritaires |
+| Cantons & zones blanches | Onglet Graphiques (population et couverture, habitants hors couverture, niveaux de couverture, zones blanches) ; onglet Tableau (classement, filtres, équipements des zones blanches, export CSV) |
+| Opérateurs & mobile money | Catégories d'opérateurs, cantons à un seul opérateur, courbe de Lorenz, agences |
+| Infrastructures & proximité | Fibre et cuivre, écoles, électricité, services financiers, santé, proximité |
 | Benchmark régional | Comparaison WDI 6 pays, séries Togo, Findex 2024 et écarts de genre |
-| Recommandations | F33 : actions priorisées, courbe d'optimisation F29, sites optimisés |
-| Méthodologie & qualité | Sources, pipeline, contrôles Q1–Q4, statuts, scénarios, limites, exports |
+| Recommandations | Quatre priorités, tableau des actions (export CSV), courbe d'optimisation, scénarios 2030 |
+| Méthodologie & qualité | Sources, téléchargements, indicateurs F01–F40, limites, contrôles Q1–Q4 |
 
 ## API
 
@@ -85,6 +96,16 @@ frontend/
   src/styles/                design system (tokens de l'Atlas Énergie-Forêt)
 KPI_FUSION.md / KPI_DICTIONARY.md / ANALYSE_DONNEES.md   référentiels du défi
 ```
+
+## Étapes du calcul
+
+1. Téléchargement des couches Géoportail, WorldPop, WDI et références (`scripts/download_data.py`).
+2. Construction de la maille canton (396) et correspondance 51 préfectures Géoportail ↔ 39 OCHA.
+3. Ventilation de WorldPop 2020 sur les cantons, recalage sur les totaux RGPH-5 2022.
+4. Normalisation et dédoublonnage des points, classement des opérateurs mobile money.
+5. Zones d'influence en EPSG:32631, pondérées par la population des cellules.
+6. Indicateurs F01–F40, scores de priorité, cibles, inégalités, optimisation gloutonne.
+7. Contrôles Q1–Q4, écriture du cache JSON, des GeoJSON et du CSV.
 
 ## Choix méthodologiques clés
 

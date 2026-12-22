@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import L from "leaflet";
 import { MapContainer, TileLayer, GeoJSON, CircleMarker, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "../api";
@@ -46,12 +47,12 @@ const BASE = {
     max: 400000,
   },
   part_fibre_terrestre_km: {
-    label: "Fibre terrestre + cuivre (km)",
-    color: (v) => coverageColor(Math.min(100, Math.sqrt((Number(v) || 0) / 120) * 100)),
+    label: "Réseau filaire total (fibre + cuivre, km)",
+    color: (v) => coverageColor(Math.min(100, Math.sqrt((Number(v) || 0) / 700) * 100)),
     fmt: (v) => `${dec(v, 1)} km`,
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
     min: 0,
-    max: 120,
+    max: 700,
   },
   indice_services_proximite: {
     label: "Indice services de proximité",
@@ -63,11 +64,38 @@ const BASE = {
   },
 };
 
-function FlyTo({ selected }) {
+function MapResizer() {
   const map = useMap();
   useEffect(() => {
-    if (selected && selected._latlng) map.flyTo(selected._latlng, Math.max(map.getZoom(), 8), { duration: 0.5 });
-  }, [selected, map]);
+    const el = map.getContainer();
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+}
+
+function MapAutoFit({ geo, region, prefecture }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!geo?.features?.length) return;
+    const matching = (region || prefecture)
+      ? geo.features.filter((f) => {
+          const p = f.properties || {};
+          return (!region || p.region === region) && (!prefecture || p.prefecture === prefecture);
+        })
+      : geo.features;
+    if (!matching.length) return;
+    const bounds = L.geoJSON({ type: "FeatureCollection", features: matching }).getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, {
+        padding: [20, 20],
+        maxZoom: prefecture ? 11 : region ? 9 : 7,
+        animate: false,
+      });
+    }
+  }, [geo, region, prefecture, map]);
   return null;
 }
 
@@ -83,7 +111,6 @@ export default function MapCantons({
 }) {
   const [geo, setGeo] = useState(null);
   const [points, setPoints] = useState({});
-  const [zoom, setZoom] = useState(7);
   const cfg = BASE[metric] || BASE.couverture_combinee_pct;
 
   useEffect(() => {
@@ -149,16 +176,22 @@ export default function MapCantons({
   };
 
   return (
-    <div className={`map-wrap ${height >= 600 ? "tall" : ""} ${className}`} style={height !== 440 ? { height } : undefined}>
+    <div
+      className={`map-wrap ${height >= 600 ? "tall" : ""} ${className}`}
+      style={{ "--map-h": `${height}px` }}
+    >
       <MapContainer
         center={[8.55, 1.05]}
         zoom={7}
+        zoomSnap={0.25}
         minZoom={5}
         maxZoom={12}
         scrollWheelZoom={true}
         style={{ height: "100%", width: "100%" }}
         whenReady={() => {}}
       >
+        <MapResizer />
+        <MapAutoFit geo={geo} region={filters.region} prefecture={filters.prefecture} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -178,7 +211,12 @@ export default function MapCantons({
           <PointsLayer data={points.sante} radius={2.2} color="#eb6834" />
         )}
         {overlays.services && points.services && (
-          <PointsLayer data={points.services} radius={2.6} color="#1baf7a" />
+          <PointsLayer
+            data={points.services}
+            radius={2.6}
+            color="#1baf7a"
+            types={Array.isArray(overlays.services) ? overlays.services : null}
+          />
         )}
         {overlays.agences && points.agences && (
           <PointsLayer data={points.agences} radius={4} color="#0B4A3F" />
@@ -202,7 +240,10 @@ export default function MapCantons({
             )}
             {overlays.services && (
               <div className="dot-line">
-                <i style={{ background: "#1baf7a" }} /> Services (banques, poste, CEET, TdE…)
+                <i style={{ background: "#1baf7a" }} />{" "}
+                {Array.isArray(overlays.services)
+                  ? "Agences Poste, CEET et TdE"
+                  : "Services (banques, poste, CEET, TdE…)"}
               </div>
             )}
             {overlays.mobile_money && (
@@ -222,8 +263,9 @@ export default function MapCantons({
   );
 }
 
-function PointsLayer({ data, radius, color }) {
-  const feats = data.features || [];
+function PointsLayer({ data, radius, color, types = null }) {
+  const raw = data.features || [];
+  const feats = types ? raw.filter((f) => types.includes(f.properties?.type)) : raw;
   return (
     <>
       {feats.map((f, i) => {

@@ -29,11 +29,12 @@ export default function Carte({ data, filters, setFilters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c9">
+        <div className="carte-large">
           <Panel
-            title="Carte interactive des 396 cantons"
-            note={`${fmt(rows.length)} cantons affichés selon les filtres. Cliquez un canton pour ouvrir sa fiche.`}
-            source="Limites cantonales : projet A / Géoportail · attributs : pipeline fusionné"
+            title="Carte des cantons"
+            expandable
+            aide={<><b>Mode d'emploi</b>Choisissez un indicateur, puis cliquez un canton pour ouvrir sa fiche. Les filtres région et préfecture réduisent la carte.<b>Source</b>Géoportail national.</>}
+            lecture={<><b>{fmt(rows.length)} cantons</b> affichés.</>}
           >
             <div className="flex-between mb3">
               <div className="chips-inline">
@@ -54,10 +55,10 @@ export default function Carte({ data, filters, setFilters }) {
             />
             <div className="chips-inline mt3">
               {[
-                ["agences", "Agences télécom (90)"],
+                ["agences", `Agences télécom (${fmt(data.summary.national.n_agences)})`],
                 ["services", "Banques, poste, CEET, TdE, marchés…"],
-                ["mobile_money", "Points mobile money (19 788)"],
-                ["sante", "Formations sanitaires (2 271)"],
+                ["mobile_money", `Points mobile money (${fmt(data.summary.national.n_mobile_money)})`],
+                ["sante", `Formations sanitaires (${fmt(data.summary.national.n_sante)})`],
               ].map(([k, l]) => (
                 <button key={k} className={`chip ${overlays[k] ? "on" : ""}`} aria-pressed={overlays[k]} onClick={() => toggle(k)}>
                   {l}
@@ -67,13 +68,12 @@ export default function Carte({ data, filters, setFilters }) {
           </Panel>
         </div>
 
-        <div className="c3">
-          <div className="grid" style={{ gridTemplateColumns: "1fr", gap: "var(--sp-4)" }}>
-            <Panel title="Fiche canton" note={detail ? "Détail du canton sélectionné." : "Sélectionnez un canton sur la carte."}>
+        <div className="carte-fiche">
+            <Panel title="Fiche canton">
               {!detail && (
                 <div className="muted" style={{ fontSize: 13 }}>
-                  Utilisez le filtre région ou préfecture pour réduire la carte, puis cliquez sur un canton.
-                  Les zones blanches sont les cantons sous 50 % de couverture mobile avec plus de 10 000 habitants.
+                  Cliquez un canton sur la carte. Une zone blanche est un canton sous 50 % de couverture du réseau
+                  mobile avec au moins 10 000 habitants.
                 </div>
               )}
               {detail && (
@@ -104,20 +104,11 @@ export default function Carte({ data, filters, setFilters }) {
                   <StatLine k="Fibre + cuivre" v={`${dec(detail.part_fibre_terrestre_km, 1)} km`} />
                   <StatLine k="Indice d'accès" v={dec(detail.indice_acces, 1)} />
                   <StatLine k="Score de priorité" v={dec(detail.score_priorite, 1)} />
-                  <StatLine k="Agents à ajouter (cible)" v={fmt(detail.missing_agents)} />
+                  <StatLine k="Points mobile money à ajouter" v={fmt(detail.missing_agents)} />
                   <StatLine k="Distance route" v={`${dec(detail.distance_route_km, 2)} km`} />
                 </>
               )}
             </Panel>
-
-            <Panel title="Légende des statuts" note="Chaque indicateur porte son statut de production.">
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5, color: "var(--ink-2)" }}>
-                <div><Pill tone="info">Mesure officielle</Pill> &nbsp;couverture mobile, mobile money 1 km, fibre, proximité, services financiers.</div>
-                <div><Pill tone="moyenne">Estimation</Pill> &nbsp;couverture combinée par buffers, score de priorité, indice d'accès, cibles.</div>
-                <div><Pill tone="neutre">Scénario</Pill> &nbsp;trajectoires 2030, investissement et nombre de sites.</div>
-              </div>
-            </Panel>
-          </div>
         </div>
       </div>
     </div>

@@ -1,88 +1,100 @@
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar, Cell } from "recharts";
-import { Panel, Kpi, ChartTip, Gauge, Pill } from "../components/ui";
-import { fmt, dec, pct, SERIES } from "../format";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import { Panel, ChartTip, BarList } from "../components/ui";
+import { fmt, dec, pct } from "../format";
 
 export default function Benchmark({ data }) {
   const b = data.benchmark;
   const comp = b.comparison || [];
-  const tgo = comp.find((c) => c.iso === "TGO") || {};
-  const findex = b.findex?.comparison || [];
-  const tgoF = findex.find((c) => c.iso === "TGO") || {};
+  const tgoF = (b.findex?.comparison || []).find((c) => c.iso === "TGO") || {};
   const fr = data.summary.findex_resume || {};
-  const series = (b.series_internet?.TGO || []).map((p) => ({ year: p.year, internet: p.value }));
-  const mobileMap = Object.fromEntries((b.series_mobile?.TGO || []).map((p) => [p.year, p.value]));
-  const bbMap = Object.fromEntries((b.series_broadband?.TGO || []).map((p) => [p.year, p.value]));
-  const merged = series.map((p) => ({ ...p, mobile: mobileMap[p.year], broadband: bbMap[p.year] }));
+  const mobile = Object.fromEntries((b.series_mobile?.TGO || []).map((p) => [p.year, p.value]));
+  const debit = Object.fromEntries((b.series_broadband?.TGO || []).map((p) => [p.year, p.value]));
+  const series = (b.series_internet?.TGO || []).map((p) => ({
+    year: p.year, internet: p.value, mobile: mobile[p.year], broadband: debit[p.year],
+  }));
+  const debut = series[0];
+
+  // Togo en couleur, voisins en gris
+  const classement = (cle) =>
+    [...comp]
+      .sort((a, c) => c[cle] - a[cle])
+      .map((c) => ({ label: c.pays, value: c[cle], color: c.iso === "TGO" ? "var(--accent)" : "var(--line-2)" }));
+  const rang = classement("internet_users_pct").findIndex((c) => c.color === "var(--accent)") + 1;
+
+  const ecarts = [
+    ["Tous les comptes", "Femmes", tgoF.compte_femmes, "Hommes", tgoF.compte_hommes],
+    ["Compte mobile money", "Femmes", tgoF.compte_mobile_femmes, "Hommes", tgoF.compte_mobile_hommes],
+    ["Compte mobile money", "Rural", tgoF.compte_mobile_rural, "National", tgoF.compte_mobile],
+  ];
 
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c3"><Kpi label="Internautes (Togo)" value={dec(tgo.internet_users_pct, 1)} unit="%" tag="WDI 2024" tagTone="ok" note={`${dec(tgo.broadband_p100, 2)} abonnements haut débit / 100 hab.`} /></div>
-        <div className="c3"><Kpi label="Abonnements mobiles" value={dec(tgo.mobile_subs_p100, 1)} unit="/ 100 hab." tag="WDI 2024" tagTone="ok" note="Taux de pénétration mobile" /></div>
-        <div className="c3"><Kpi label="PIB par habitant" value={fmt(tgo.gdp_pc)} unit="USD" tag="WDI 2024" tagTone="ok" note={`${fmt(tgo.population)} habitants`} /></div>
-        <div className="c3"><Kpi label="Compte financier" value={dec(tgoF.compte_total, 1)} unit="%" tag="Findex 2024" tagTone="ok" note={`Mobile : ${dec(tgoF.compte_mobile, 1)} %`} /></div>
+        <div className="c6">
+          <Panel
+            title="Internautes : le Togo et ses voisins"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Part des habitants qui utilisent Internet, dernière année disponible.<b>Source</b>Banque mondiale.</>}
+            lecture={rang > 0 && <>Le Togo arrive <b>{rang}ᵉ sur {comp.length}</b> pays comparés.</>}
+          >
+            <BarList max={100} items={classement("internet_users_pct")} format={(v) => pct(v)} />
+          </Panel>
+        </div>
+
+        <div className="c6">
+          <Panel
+            title="Haut débit fixe"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Abonnements au haut débit fixe pour 100 habitants, dernière année disponible.<b>Source</b>Banque mondiale.</>}
+            lecture={<>Le haut débit fixe reste <b>marginal</b> au Togo.</>}
+          >
+            <BarList items={classement("broadband_p100")} format={(v) => dec(v, 2)} />
+          </Panel>
+        </div>
 
         <div className="c7">
-          <Panel title="Comparaison régionale — internautes et haut débit" note="Taux d'internautes et abonnements haut débit pour 100 habitants, dernière année disponible." source="Banque mondiale WDI · IT.NET.USER.ZS, IT.NET.BBND.P2">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={comp} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <Panel
+            title="Le numérique au Togo depuis 2000"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Internautes en % de la population ; mobile et haut débit en abonnements pour 100 habitants.<b>Source</b>Banque mondiale.</>}
+            lecture={debut && <>En {debut.year}, la part d'internautes n'était que de <b>{pct(debut.internet)}</b>.</>}
+          >
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="pays" tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} %`} />
-                <Tooltip content={<ChartTip formatter={(v) => pct(v)} />} />
-                <Bar isAnimationActive={false} dataKey="internet_users_pct" name="Internautes (%)" radius={[2, 2, 0, 0]} barSize={26}>
-                  {comp.map((c) => <Cell key={c.iso} fill={c.iso === "TGO" ? "var(--accent)" : "var(--s1)"} fillOpacity={c.iso === "TGO" ? 1 : 0.55} />)}
-                </Bar>
-                <Bar isAnimationActive={false} dataKey="broadband_p100" name="Haut débit / 100 hab." radius={[2, 2, 0, 0]} barSize={26}>
-                  {comp.map((c) => <Cell key={c.iso} fill={c.iso === "TGO" ? "var(--s2)" : "var(--s4)"} fillOpacity={c.iso === "TGO" ? 1 : 0.55} />)}
-                </Bar>
-              </BarChart>
+                <XAxis dataKey="year" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} minTickGap={28} />
+                <YAxis tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTip formatter={(v, p) => (p?.dataKey === "internet" ? pct(v) : `${dec(v, p?.dataKey === "broadband" ? 2 : 1)} / 100 hab.`)} />} />
+                <Line isAnimationActive={false} type="monotone" dataKey="internet" name="Internautes (%)" stroke="var(--s1)" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="mobile" name="Abonnements mobiles" stroke="var(--s3)" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="monotone" dataKey="broadband" name="Haut débit fixe" stroke="var(--s2)" strokeWidth={2} dot={false} />
+              </LineChart>
             </ResponsiveContainer>
             <div className="legend">
-              <span className="lg"><span className="key" style={{ background: "var(--accent)" }} />Togo — internautes</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Togo — haut débit</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s1)", opacity: 0.55 }} />Pays voisins</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Internautes (%)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Mobiles (/ 100 hab.)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Haut débit (/ 100 hab.)</span>
             </div>
           </Panel>
         </div>
 
         <div className="c5">
-          <Panel title="Trajectoire numérique du Togo" note="Internautes, abonnements mobiles et haut débit (%, 2000–2024)." source="Banque mondiale WDI">
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={merged} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="year" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} minTickGap={28} />
-                <YAxis tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} %`} />
-                <Tooltip content={<ChartTip formatter={(v) => (v === undefined ? "—" : pct(v))} />} />
-                <Line isAnimationActive={false} type="monotone" dataKey="internet" name="Internautes" stroke="var(--s1)" strokeWidth={2} dot={false} />
-                <Line isAnimationActive={false} type="monotone" dataKey="mobile" name="Abonnements mobiles" stroke="var(--s3)" strokeWidth={2} dot={false} />
-                <Line isAnimationActive={false} type="monotone" dataKey="broadband" name="Haut débit" stroke="var(--s2)" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-            <div className="legend">
-              <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Internautes</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Mobiles</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Haut débit</span>
-            </div>
-          </Panel>
-        </div>
-
-        <div className="c12">
-          <Panel title="Tableau comparatif régional" note="Dernières valeurs WDI disponibles par pays." source="Banque mondiale WDI (API)">
+          <Panel
+            title="Abonnements mobiles et richesse"
+            aide={<><b>Source</b>Banque mondiale, dernières valeurs disponibles par pays.</>}
+          >
             <div className="tblwrap">
               <table className="tbl tbl-compact">
                 <thead>
-                  <tr><th>Pays</th><th className="n">Internautes (%)</th><th className="n">Mobiles / 100 hab.</th><th className="n">Haut débit / 100 hab.</th><th className="n">Population</th><th className="n">PIB / hab. (USD)</th></tr>
+                  <tr><th>Pays</th><th className="n">Mobiles / 100 hab.</th><th className="n">PIB / hab. (USD)</th><th className="n">Population</th></tr>
                 </thead>
                 <tbody>
                   {comp.map((c) => (
                     <tr key={c.iso} className={c.iso === "TGO" ? "ligne-choisie" : ""}>
                       <td className="strong">{c.pays}</td>
-                      <td className="n">{dec(c.internet_users_pct, 1)}</td>
                       <td className="n">{dec(c.mobile_subs_p100, 1)}</td>
-                      <td className="n">{dec(c.broadband_p100, 2)}</td>
-                      <td className="n">{fmt(c.population)}</td>
                       <td className="n">{fmt(c.gdp_pc)}</td>
+                      <td className="n">{fmt(c.population)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -91,50 +103,44 @@ export default function Benchmark({ data }) {
           </Panel>
         </div>
 
-        <div className="c5">
-          <Panel title="Inclusion financière — Togo (Findex 2024)" note="Part des adultes disposant d'un compte ou utilisant un service financier." source="Global Findex 2024">
-            <div className="gauge-grid">
-              <Gauge value={tgoF.compte_total} label="Compte total" color="var(--s1)" />
-              <Gauge value={tgoF.compte_mobile} label="Compte mobile money" color="var(--s3)" />
-              <Gauge value={tgoF.paiement_numerique} label="Paiement numérique" color="var(--s4)" />
-              <Gauge value={tgoF.epargne_mobile} label="Épargne mobile" color="var(--s2)" />
-            </div>
+        <div className="c7">
+          <Panel
+            title="Écarts entre femmes et hommes, et en zone rurale"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Part des adultes ayant un compte. Findex n'isole pas le milieu urbain : le rural est comparé à la moyenne nationale.<b>Source</b>Global Findex 2024.</>}
+            lecture={<>Entre femmes et hommes, l'écart est de <b>{dec(fr.ecart_mobile, 1)} points</b> pour le compte mobile money et de <b>{dec(fr.ecart_compte, 1)} points</b> pour l'ensemble des comptes.</>}
+          >
+            {ecarts.map(([titre, l1, v1, l2, v2]) => (
+              <div key={titre + l1} className="mb3">
+                <div className="mb3" style={{ fontSize: 13 }}>{titre}</div>
+                <BarList
+                  max={100}
+                  items={[{ label: l1, value: v1, color: "var(--s2)" }, { label: l2, value: v2, color: "var(--s1)" }]}
+                  format={(v) => pct(v)}
+                />
+              </div>
+            ))}
           </Panel>
         </div>
 
-        <div className="c7">
-          <Panel title="Écarts de genre et de ruralité (Findex 2024)" note="Togo : comparaison femmes / hommes et urbain / rural." source="Global Findex 2024 · Banque mondiale">
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {[
-                ["Compte total", tgoF.compte_femmes, tgoF.compte_hommes, "%"],
-                ["Compte mobile money", tgoF.compte_mobile_femmes, tgoF.compte_mobile_hommes, "%"],
-              ].map(([label, f, h, unit]) => (
-                <div key={label}>
-                  <div className="flex-between mb3"><span style={{ fontSize: 13 }}>{label}</span><span className="mono muted">Femmes {dec(f, 1)} {unit} · Hommes {dec(h, 1)} {unit}</span></div>
-                  <div className="bar-list">
-                    <div className="bar-row" style={{ gridTemplateColumns: "54px minmax(0,1fr) 54px" }}>
-                      <div className="bl">Femmes</div>
-                      <div className="track"><span style={{ width: `${f}%`, background: "var(--s2)" }} /></div>
-                      <div className="bv">{dec(f, 1)} %</div>
-                    </div>
-                    <div className="bar-row" style={{ gridTemplateColumns: "54px minmax(0,1fr) 54px" }}>
-                      <div className="bl">Hommes</div>
-                      <div className="track"><span style={{ width: `${h}%`, background: "var(--s1)" }} /></div>
-                      <div className="bv">{dec(h, 1)} %</div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="callout mt4">
-              Écart de <b>{dec(fr.ecart_compte, 1)} points</b> entre femmes et hommes pour le compte total, et{" "}
-              <b>{dec(fr.ecart_mobile, 1)} points</b> pour le compte mobile money. Le compte mobile rural atteint{" "}
-              <b>{dec(tgoF.compte_mobile_rural, 1)} %</b>, contre {dec(tgoF.compte_mobile, 1)} % au niveau national.
-            </div>
-            <div className="chips-inline mt3">
-              <span className="chip-static">{dec(tgoF.agents_trop_loin, 1)} % des adultes trouvent un agent trop loin</span>
-              <span className="chip-static on">Paiement numérique : {dec(tgoF.paiement_numerique, 1)} %</span>
-            </div>
+        <div className="c5">
+          <Panel
+            title="Comptes et paiements au Togo"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Part des adultes qui ont un compte ou utilisent le service.<b>Source</b>Global Findex 2024.</>}
+            lecture={<><b>{pct(tgoF.agents_trop_loin)}</b> des adultes disent qu'un agent mobile money est trop loin.</>}
+          >
+            <BarList
+              className="large"
+              max={100}
+              color="var(--s3)"
+              items={[
+                { label: "Ont un compte", value: tgoF.compte_total },
+                { label: "Paient par voie numérique", value: tgoF.paiement_numerique },
+                { label: "Épargnent par mobile", value: tgoF.epargne_mobile },
+              ]}
+              format={(v) => pct(v)}
+            />
           </Panel>
         </div>
       </div>

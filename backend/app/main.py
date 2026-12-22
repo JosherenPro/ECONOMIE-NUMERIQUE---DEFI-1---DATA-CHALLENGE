@@ -7,15 +7,18 @@ frontend React. Lancer depuis la racine du dépôt :
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import config
+from app.analytics import cible_agences
 
 app = FastAPI(
     title="Atlas du numérique — Togo · Défi 1",
@@ -45,6 +48,8 @@ def get_cache() -> dict:
                 detail="Cache absent : exécuter `python -m app.pipeline` d'abord.",
             )
         _cache = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        # même règle que le pipeline, pour un cache produit avant qu'elle change
+        cible_agences(_cache["prefectures"], _cache["national"])
     return _cache
 
 
@@ -166,6 +171,7 @@ def infrastructures():
                 "n_agences_ceet", "n_agences_tde", "fibre_enterree_km", "fibre_aerien_km",
                 "adsl_cuivre_km", "habitants_lt5km_poste_pct", "habitants_lt5km_ceet_pct",
                 "habitants_lt5km_tde_pct", "indice_services_proximite_moyen",
+                "cantons_sans_service_proximite",
                 "habitants_gt10km_financier", "part_habitants_gt10km_financier_pct",
                 "zones_blanches_n", "zones_blanches_pop", "ecoles_zone_blanche",
                 "part_marches_couverts_pct", "marches_sans_mm", "n_marches",
@@ -182,7 +188,14 @@ def export_canton_csv():
     path = config.PROCESSED_DIR / "table_canton.csv"
     if not path.exists():
         raise HTTPException(status_code=404, detail="Export indisponible")
-    return FileResponse(path, media_type="text/csv", filename="table_canton_togo.csv")
+    # un export antérieur porte encore une cible d'agences par canton : F28 la calcule par préfecture
+    with path.open(encoding="utf-8", newline="") as f:
+        lignes = list(csv.reader(f))
+    gardees = [i for i, nom in enumerate(lignes[0]) if nom not in ("target_agences", "missing_agences")]
+    sortie = io.StringIO()
+    csv.writer(sortie, lineterminator="\n").writerows([[ligne[i] for i in gardees] for ligne in lignes])
+    return Response(sortie.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="table_canton_togo.csv"'})
 
 
 @app.get("/api/export/indicateurs.json")

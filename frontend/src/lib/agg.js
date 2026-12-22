@@ -6,6 +6,24 @@ export function filterCantons(cantons, filters) {
   });
 }
 
+function giniAndTop10(values) {
+  const v = values.map((x) => Number(x) || 0).sort((a, b) => a - b);
+  const n = v.length;
+  const total = v.reduce((s, x) => s + x, 0);
+  if (!n || !total) return { gini: 0, top10: 0 };
+  let cumPrev = 0;
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const cumCur = cumPrev + v[i] / total;
+    area += (1 / n) * (cumCur + cumPrev);
+    cumPrev = cumCur;
+  }
+  const gini = Math.max(0, 1 - area);
+  const k10 = Math.max(1, Math.round(n * 0.1));
+  const topSum = v.slice(-k10).reduce((s, x) => s + x, 0);
+  return { gini, top10: (topSum / total) * 100 };
+}
+
 export function aggCantons(rows) {
   const pop = rows.reduce((s, r) => s + (Number(r.population) || 0), 0);
   const cov = pop
@@ -17,6 +35,7 @@ export function aggCantons(rows) {
   const sum = (k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const zb = rows.filter((r) => r.zone_blanche);
   const nNonCouverte = rows.reduce((s, r) => s + (Number(r.population_non_couverte) || 0), 0);
+  const { gini, top10 } = giniAndTop10(rows.map((r) => r.n_mobile_money));
   return {
     n: rows.length,
     population: pop,
@@ -36,6 +55,7 @@ export function aggCantons(rows) {
     pop_zones_blanches: zb.reduce((s, r) => s + (Number(r.population) || 0), 0),
     cantons_sans_agence: rows.filter((r) => !r.n_agences).length,
     cantons_sans_mm: rows.filter((r) => !r.n_mobile_money).length,
+    cantons_fibre: rows.filter((r) => (Number(r.fibre_enterree_m) || 0) + (Number(r.fibre_aerien_m) || 0) > 0).length,
     mono_operateur: rows.filter((r) => r.mono_operateur).length,
     alertes_parite: rows.filter((r) => r.alerte_parite).length,
     agents_pour_1000: pop ? (sum("n_mobile_money") * 1000) / pop : 0,
@@ -45,6 +65,8 @@ export function aggCantons(rows) {
     adsl_km: sum("adsl_cuivre_m") / 1000,
     part_gt10km_financier: pop ? (sum("habitants_gt10km_financier") / pop) * 100 : 0,
     habitants_gt10km_financier: sum("habitants_gt10km_financier"),
+    gini_mm: gini,
+    top10_part_pct: top10,
   };
 }
 

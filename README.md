@@ -79,9 +79,21 @@ Le site en ligne est une copie statique : les réponses de l'API sont écrites e
 Un `git push` ne redéploie pas, il faut relancer :
 
 ```bash
-cd frontend && npm run build && cd ..
+cd frontend && npm run build && npm run build:une-page && cd ..
 PYTHONPATH=backend .venv/bin/python backend/scripts/exporter_statique.py
 cd build/site && vercel deploy --prod
+```
+
+## Version « une page » (format Géoportail)
+
+Dans `frontend/une-page/` : un onglet Tableau de bord (3 colonnes, 2 lignes, carte à droite) et un
+onglet Méthode et données. Elle réutilise les composants de `frontend/src` et les mêmes données.
+Le serveur la sert à l'adresse http://127.0.0.1:8000/une-page/, à côté du site complet.
+
+```bash
+cd frontend
+npm run dev:une-page      # http://127.0.0.1:5174/une-page/
+npm run build:une-page    # régénère frontend/une-page/dist
 ```
 
 ## Pages du site

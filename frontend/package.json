@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host --port 5173",
     "build": "vite build",
+    "dev:une-page": "vite une-page",
+    "build:une-page": "vite build une-page",
     "preview": "vite preview"
   },
   "dependencies": {

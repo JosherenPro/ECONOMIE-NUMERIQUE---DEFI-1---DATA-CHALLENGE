@@ -78,6 +78,7 @@ def summary():
         "correlations": c["correlations"],
         "scenarios": c["scenarios"],
         "quality": c["quality"],
+        "score_priorite": c["score_priorite"],
         "new_layers": c["new_layers"],
         "agences_anciennete": c["agences_anciennete"],
         "findex_resume": c["findex_resume"],
@@ -152,6 +153,7 @@ def methodologie():
     return {
         "meta": c["meta"],
         "quality": c["quality"],
+        "score_priorite": c["score_priorite"],
         "correlations": c["correlations"],
         "scenarios": c["scenarios"],
         "agences_anciennete": c["agences_anciennete"],
@@ -174,6 +176,9 @@ def infrastructures():
                 "cantons_sans_service_proximite",
                 "habitants_gt10km_financier", "part_habitants_gt10km_financier_pct",
                 "zones_blanches_n", "zones_blanches_pop", "ecoles_zone_blanche",
+                "zones_blanches_a_verifier_n", "zones_blanches_a_verifier_pop",
+                "petits_cantons_peu_couverts_n", "petits_cantons_peu_couverts_pop",
+                "population_sans_reseau", "cantons_gt10km_plafonnes_n",
                 "part_marches_couverts_pct", "marches_sans_mm", "n_marches",
                 "cantons_sans_agence", "cantons_sans_mm", "cantons_mono_operateur",
                 "nb_alertes_parite",
@@ -208,6 +213,7 @@ def export_indicateurs():
         "prefectures": c["prefectures"],
         "new_layers": c["new_layers"],
         "quality": c["quality"],
+        "score_priorite": c["score_priorite"],
         "benchmark": c["benchmark"],
     })
 

@@ -41,6 +41,26 @@ ALIASES = {
     "kpendjal ouest": "Kpendjal-Ouest",
 }
 
+# Cantons dont la source ne donne que le code, ou le nom d'un voisin : (nom, commune),
+# repris du champ canton_nom_bdd des équipements du Géoportail situés dans le polygone.
+CANTONS_CORRIGES = {
+    "A02007012": ("Edzi", "Avé 1"),
+    "A03010021": ("Agbétiko", "Bas-Mono 2"),
+    "A05020035": ("Gbodjomé", "Lacs 3"),
+    "A08031079": ("Gamé-Sèva", "Zio 3"),
+    "B03039111": ("Avédjè", "Amou 3"),
+    "B07047134": ("Hahomégbé", "Haho 1"),
+    "B07050139": ("Akpakpakpé", "Haho 4"),
+    "B12064187": ("Klabé-Efoukpa", "Wawa 3"),
+    "C03071221": ("Kériadé", "Sotouboua 2"),
+    "D05094296": ("Défalé", "Doufelgou 2"),
+    "E01101325": ("Cinkassé", "Cinkassé 1"),
+    "E04110348": ("Loko", "Oti 2"),
+    # Ces deux cantons portaient le nom de leur voisin ci-dessus.
+    "B12064183": ("Zogbégan", "Wawa 3"),
+    "D05093296": ("Anima", "Doufelgou 2"),
+}
+
 
 def read_geojson(path):
     return gpd.read_file(path)
@@ -85,14 +105,9 @@ def shapes_from_layer(name):
 
 
 def indicator_values(name):
-    path = config.IND_RAW / f"{name}.json"
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    try:
-        gj = json.loads(data.get("geojson") or "{}")
-    except Exception:
-        return {}
+    # un fichier absent ou illisible doit arrêter le calcul : sinon il donnerait des 0 partout
+    data = json.loads((config.IND_RAW / f"{name}.json").read_text(encoding="utf-8"))
+    gj = json.loads(data.get("geojson") or "{}")
     out = {}
     for f in gj.get("features", []):
         p = f.get("properties") or {}
@@ -148,6 +163,8 @@ def load_geographies():
     if cantons.crs is None:
         cantons = cantons.set_crs("EPSG:4326")
     cantons = cantons[["canton_id", "canton", "commune", "prefecture", "region", "geometry"]].copy()
+    for cid, noms in CANTONS_CORRIGES.items():
+        cantons.loc[cantons["canton_id"] == cid, ["canton", "commune"]] = noms
     cantons = cantons.rename(columns={"prefecture": "prefecture_gp", "region": "region_gp"})
     cantons["prefecture"] = cantons["prefecture_gp"].map(
         lambda v: rgph_map.get(akey(v)) if akey(v) in rgph_map else None

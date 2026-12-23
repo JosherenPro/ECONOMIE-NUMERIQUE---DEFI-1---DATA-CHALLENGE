@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
-import { Panel, Kpi, Pill } from "../components/ui";
+import { Panel, Kpi, Pill, ThTri } from "../components/ui";
 import { fmt, dec, pct, compact, levelClass } from "../format";
+import { filterCantons, aggCantons, trier } from "../lib/agg";
 import { TERMES } from "../lexique";
 import PrefecturesGraphiques from "./prefectures/PrefecturesGraphiques";
+import PrefecturesComparer from "./prefectures/PrefecturesComparer";
 
 const ONGLETS = [
   ["graphiques", "Graphiques"],
   ["tableau", "Tableau"],
+  ["comparer", "Comparer"],
 ];
 
 const COLS = [
@@ -29,52 +32,18 @@ export default function Prefectures({ data, filters, setFilters }) {
   const [sort, setSort] = useState({ key: "population", dir: -1 });
   const [q, setQ] = useState("");
 
-  const rows = useMemo(() => {
-    let out = data.summary.prefectures.filter((p) => {
-      if (filters.region && p.region !== filters.region) return false;
-      if (q && !`${p.prefecture} ${p.region}`.toLowerCase().includes(q.toLowerCase())) return false;
-      return true;
-    });
-    out = [...out].sort((a, b) => {
-      const va = a[sort.key];
-      const vb = b[sort.key];
-      if (typeof va === "number" && typeof vb === "number") return (va - vb) * sort.dir;
-      return String(va ?? "").localeCompare(String(vb ?? ""), "fr") * sort.dir;
-    });
-    return out;
-  }, [data.summary.prefectures, filters.region, q, sort]);
-
-  const filteredCantons = useMemo(
-    () => data.cantons.filter((c) => !filters.region || c.region === filters.region),
-    [data.cantons, filters.region]
-  );
-
-  const perimetre = data.summary.prefectures.filter((p) => !filters.region || p.region === filters.region);
-
-  const coverage = filteredCantons.length
-    ? filteredCantons.reduce((s, c) => s + c.couverture_combinee_pct * c.population, 0) / filteredCantons.reduce((s, c) => s + c.population, 0)
-    : 0;
-  const zonesBlanches = filteredCantons.filter((c) => c.zone_blanche);
-
-  const th = (key, label, kind) => (
-    <th
-      key={key}
-      className={kind === "num" ? "n" : ""}
-      style={{ cursor: "pointer" }}
-      onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : kind === "num" ? -1 : 1 }))}
-      title="Trier"
-    >
-      {label} {sort.key === key ? (sort.dir === 1 ? "↑" : "↓") : ""}
-    </th>
-  );
+  const perimetre = data.summary.prefectures.filter((p) =>
+    (!filters.region || p.region === filters.region) && (!filters.prefecture || p.prefecture === filters.prefecture));
+  const rows = trier(perimetre.filter((p) => `${p.prefecture} ${p.region}`.toLowerCase().includes(q.toLowerCase())), sort);
+  const agg = useMemo(() => aggCantons(filterCantons(data.cantons, filters)), [data.cantons, filters]);
 
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c3"><Kpi label="Préfectures affichées" value={fmt(onglet === "tableau" ? rows.length : perimetre.length)} unit="sur 39" note={`${fmt(filteredCantons.length)} cantons`} /></div>
-        <div className="c3"><Kpi label="Près d'un service numérique" value={pct(coverage)} note="Estimation, pondérée par la population" /></div>
-        <div className="c3"><Kpi label="Préfectures en priorité haute" value={fmt(data.summary.prefectures.filter((p) => p.niveau_priorite === "Haute" && (!filters.region || p.region === filters.region)).length)} unit="préf." note="Tiers supérieur des scores de priorité" /></div>
-        <div className="c3"><Kpi label="Zones blanches" value={fmt(zonesBlanches.length)} unit="cantons" note={`${compact(zonesBlanches.reduce((s, c) => s + c.population, 0))} habitants`} /></div>
+        <div className="c3"><Kpi label="Préfectures affichées" value={fmt(onglet === "tableau" ? rows.length : perimetre.length)} unit="sur 39" note={`${fmt(agg.n)} cantons`} /></div>
+        <div className="c3"><Kpi label="Couverts par le réseau mobile" value={pct(agg.couverture_mobile)} note={`Près d'un service numérique : ${pct(agg.couverture_combinee)}`} /></div>
+        <div className="c3"><Kpi label="Préfectures en priorité haute" value={fmt(perimetre.filter((p) => p.niveau_priorite === "Haute").length)} unit="préf." note="Tiers supérieur des scores de priorité" /></div>
+        <div className="c3"><Kpi label="Zones blanches" value={fmt(agg.zones_blanches)} unit="cantons" note={`${compact(agg.pop_zones_blanches)} habitants · ${fmt(agg.zones_blanches_a_verifier_n)} à 0 %, à vérifier`} /></div>
 
         <div className="c12">
           <div className="tabs-row" style={{ marginBottom: 0 }}>
@@ -84,19 +53,21 @@ export default function Prefectures({ data, filters, setFilters }) {
           </div>
         </div>
 
-        {onglet === "graphiques" && <PrefecturesGraphiques prefectures={perimetre} />}
+        {onglet === "graphiques" && <PrefecturesGraphiques prefectures={perimetre} score={data.summary.score_priorite} />}
+
+        {onglet === "comparer" && <div className="c12"><PrefecturesComparer key={filters.prefecture} prefectures={data.summary.prefectures} cantons={data.cantons} choisie={filters.prefecture} /></div>}
 
         {onglet === "tableau" && <div className="c12">
           <Panel
             title="Tableau des préfectures"
-            aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier, une ligne pour appliquer la préfecture aux autres pages.<b>{TERMES.service.terme}</b>{TERMES.service.def}<b>Source</b>RGPH-5 2022, Géoportail national PRISE 2021/2022.</>}
+            aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier, une ligne pour ne garder que cette préfecture, sur toutes les pages. Un second clic l'enlève.<b>{TERMES.service.terme}</b>{TERMES.service.def}<b>Source</b>RGPH-5 2022, Géoportail national PRISE 2021/2022.</>}
             right={<input className="search-input" placeholder="Rechercher une préfecture…" value={q} onChange={(e) => setQ(e.target.value)} />}
           >
             <div className="tblwrap table-scroll">
               <table className="tbl tbl-compact">
                 <thead>
                   <tr>
-                    {COLS.map(([k, l, kind]) => th(k, l, kind))}
+                    {COLS.map(([k, l, kind]) => <ThTri key={k} cle={k} label={l} kind={kind} sort={sort} onSort={setSort} />)}
                   </tr>
                 </thead>
                 <tbody>

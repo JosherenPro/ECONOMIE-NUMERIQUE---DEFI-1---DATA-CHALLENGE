@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { Panel } from "../components/ui";
-import { TERMES, GROUPES } from "../lexique";
+import { TERMES, GROUPES, defScore } from "../lexique";
 
 const normaliser = (s) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export default function Lexique() {
+export default function Lexique({ data }) {
   const [q, setQ] = useState("");
+  const termes = { ...TERMES, score: { ...TERMES.score, def: defScore(data.summary.score_priorite) } };
   const cherche = normaliser(q.trim());
   const groupes = GROUPES
     .map(([titre, ids]) => [
       titre,
-      ids.map((id) => TERMES[id]).filter((t) => !cherche || normaliser(`${t.terme} ${t.def}`).includes(cherche)),
+      ids.map((id) => termes[id]).filter((t) => !cherche || normaliser(`${t.terme} ${t.def}`).includes(cherche)),
     ])
-    .filter(([, termes]) => termes.length);
+    .filter(([, liste]) => liste.length);
 
   return (
     <div className="page is-active">
@@ -27,11 +28,11 @@ export default function Lexique() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        {groupes.map(([titre, termes]) => (
+        {groupes.map(([titre, liste]) => (
           <div className="c6" key={titre}>
             <Panel title={titre}>
               <dl className="lexique">
-                {termes.map((t) => (
+                {liste.map((t) => (
                   <div key={t.terme}>
                     <dt>{t.terme}</dt>
                     <dd>{t.def}</dd>

@@ -1,45 +1,41 @@
-import {
-  ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-} from "recharts";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { Panel, ChartTip } from "../../components/ui";
-import { aggCantons } from "../../lib/agg";
-import { fmt, pct } from "../../format";
+import { aggCantons, uniq } from "../../lib/agg";
+import { fmt, pct, compact } from "../../format";
 import { TERMES } from "../../lexique";
 
-const axe = { tick: { fontSize: 10, fill: "var(--ink-3)" }, axisLine: false, tickLine: false };
+const axe = { tick: { fontSize: 11, fill: "var(--ink-3)" }, axisLine: false, tickLine: false };
 
 export default function PopulationCouverture({ rows, maille, right }) {
-  const nomMaille = maille === "region" ? "région" : "préfecture";
-  const data = [...new Set(rows.map((r) => r[maille]))]
+  const data = uniq(rows.map((r) => r[maille]))
     .map((nom) => {
       const a = aggCantons(rows.filter((r) => r[maille] === nom));
-      return { nom, population: Math.round(a.population / 1000), couverture: a.couverture_combinee };
+      return { nom, couverts: a.population - a.population_sans_reseau, sans: a.population_sans_reseau, part: a.couverture_mobile };
     })
-    .sort((a, b) => b.couverture - a.couverture);
-  const moins = data[data.length - 1];
+    .sort((a, b) => b.sans - a.sans);
+  const moins = [...data].sort((a, b) => a.part - b.part)[0];
 
   return (
     <Panel
-      title={`Population et proximité d'un service numérique par ${nomMaille}`}
+      title={`Habitants avec et sans réseau mobile par ${maille === "region" ? "région" : "préfecture"}`}
       expandable
       right={right}
-      aide={<><b>De quoi il s'agit</b>Population en milliers (barres) et part des habitants près d'un service numérique, en % (courbe).<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
-      lecture={moins && <>La part la plus faible est celle de <b>{moins.nom}</b> : {pct(moins.couverture)}.</>}
+      aide={<><b>De quoi il s'agit</b>La barre entière est la population ; la partie orange, les habitants sans réseau mobile.<b>{TERMES.sansReseau.terme}</b>{TERMES.sansReseau.def}<b>{TERMES.reseau.terme}</b>{TERMES.reseau.def}</>}
+      lecture={data.length > 1 && <>La couverture la plus faible est celle de <b>{moins.nom}</b> : {pct(moins.part)}.</>}
     >
-      <ResponsiveContainer width="100%" height={300}>
-        <ComposedChart data={data} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="nom" {...axe} />
-          <YAxis yAxisId="left" {...axe} tickFormatter={(v) => `${fmt(v)} k`} />
-          <YAxis yAxisId="right" orientation="right" domain={[0, 100]} {...axe} tickFormatter={(v) => `${v} %`} />
-          <Tooltip content={<ChartTip formatter={(v, p) => (p?.dataKey === "population" ? `${fmt(v)} k` : pct(v))} />} />
-          <Bar isAnimationActive={false} yAxisId="left" dataKey="population" name="Population (milliers)" fill="var(--s1)" radius={[2, 2, 0, 0]} maxBarSize={34} />
-          <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="couverture" name="Près d'un service numérique (%)" stroke="var(--s2)" strokeWidth={2} dot={{ r: 3 }} />
-        </ComposedChart>
+      <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke="var(--grid)" horizontal={false} />
+          <XAxis type="number" {...axe} tickFormatter={(v) => compact(v)} />
+          <YAxis type="category" dataKey="nom" width={96} interval={0} {...axe} />
+          <Tooltip content={<ChartTip formatter={(v) => `${fmt(v)} hab.`} />} />
+          <Bar isAnimationActive={false} dataKey="couverts" name="Couverts par le réseau mobile" stackId="a" fill="var(--s1)" maxBarSize={26} />
+          <Bar isAnimationActive={false} dataKey="sans" name="Sans réseau mobile" stackId="a" fill="var(--s2)" maxBarSize={26} />
+        </BarChart>
       </ResponsiveContainer>
       <div className="legend">
-        <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Population (milliers)</span>
-        <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Près d'un service numérique (%)</span>
+        <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Couverts par le réseau mobile</span>
+        <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Sans réseau mobile</span>
       </div>
     </Panel>
   );

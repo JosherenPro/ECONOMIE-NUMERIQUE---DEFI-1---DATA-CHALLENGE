@@ -2,7 +2,8 @@
 
 Produit un cache unique (processed/cache.json), les GeoJSON de carte et un
 export CSV de la table canton. Toutes les valeurs sont recalculées à partir de
-backend/data/raw (téléchargé par scripts/download_data.py).
+backend/data/raw (téléchargé par scripts/download_data.py) et de
+backend/data/reference (suivi par git).
 
 Les étapes sont découpées en modules thématiques :
 - app.geo       : géographies, population WorldPop/RGPH-5, rattachement des points
@@ -31,6 +32,9 @@ from app.analytics import (
     duncan,
     gini_lorenz,
     load_benchmark,
+    niveaux,
+    score_priorite,
+    solidite_score,
 )
 from app.export import _json_default, _round_geom_coords, _write_json, export_geojson
 from app.geo import (
@@ -140,19 +144,16 @@ def run():
     # zones blanches
     c["zone_blanche"] = (c["couverture_mobile_pct"] < config.ZONE_BLANCHE_COUVERTURE_MAX) & (
         c["population"] >= config.ZONE_BLANCHE_POP_MIN)
+    c["zone_blanche_a_verifier"] = c["zone_blanche"] & (c["couverture_mobile_pct"] == 0)
+    c["petit_canton_peu_couvert"] = (c["couverture_mobile_pct"] < config.ZONE_BLANCHE_COUVERTURE_MAX) & (
+        c["population"] < config.ZONE_BLANCHE_POP_MIN)
+    c["population_sans_reseau"] = (c["population"] * (1 - c["couverture_mobile_pct"] / 100)).round(0).astype(int)
 
     # score de priorité F26
-    max_pop = c["population_non_couverte"].max() or 1
-    max_dens = c["densite_non_couverte"].max() or 1
-    max_ecart = c["ecart_service_mobile"].max() or 1
-    c["score_priorite"] = (
-        100 * (0.50 * c["population_non_couverte"] / max_pop
-               + 0.35 * c["densite_non_couverte"] / max_dens
-               + 0.15 * c["ecart_service_mobile"] / max_ecart)
-    ).round(1)
-    q67, q33 = c["score_priorite"].quantile(0.67), c["score_priorite"].quantile(0.33)
-    c["niveau_priorite"] = np.where(c["score_priorite"] >= q67, "Haute",
-                            np.where(c["score_priorite"] >= q33, "Moyenne", "Faible"))
+    poids = {cle: p for cle, (_, _, p) in config.SCORE_TERMES.items()}
+    c["score_priorite"] = score_priorite(c, poids).sum(axis=1).round(1)
+    c["niveau_priorite"] = niveaux(c["score_priorite"])
+    solidite = solidite_score(c)
 
     print("5/8 Distance au réseau routier")
     routes = shapes_from_layer("routes").to_crs(config.EPSG_COUNTRY)
@@ -194,9 +195,12 @@ def run():
     c["indice_services_proximite"] = (
         c["habitants_lt5km_poste_pct"] + c["habitants_lt5km_ceet_pct"] + c["habitants_lt5km_tde_pct"]
     ) / 3.0
-    c["part_habitants_gt10km_financier_pct"] = (
-        c["habitants_gt10km_financier"] / c["population"].replace(0, np.nan) * 100
-    ).fillna(0).round(2)
+    # F38 : l'effectif officiel n'est pas recalé sur le RGPH-5, sa part se prend donc sur WorldPop non recalé
+    part_brute = (c["habitants_gt10km_financier"] / c["population_worldpop"].replace(0, np.nan) * 100).fillna(0)
+    c["gt10km_financier_plafonne"] = part_brute > 100
+    c["part_habitants_gt10km_financier_pct"] = part_brute.clip(upper=100).round(2)
+    c["habitants_gt10km_financier_cale"] = (
+        c["part_habitants_gt10km_financier_pct"] / 100 * c["population"]).round(0).astype(int)
     c["part_fibre_terrestre_km"] = ((c["fibre_enterree_m"] + c["fibre_aerien_m"] + c["adsl_cuivre_m"]) / 1000).round(1)
     c["sans_service_proximite"] = (
         (c["habitants_lt5km_poste_pct"] < 50)
@@ -225,14 +229,15 @@ def run():
         "couverture_agence_5km_pct", "couverture_combinee_pct",
         "mm_1km_pct_officiel", "togocom_5km_pct", "habitants_par_mm_officiel",
         "postes_indic", "marches_indic", "habitants_pres_marche", "habitants_pres_ecole",
-        "population_non_couverte", "densite_non_couverte", "ecart_service_mobile",
+        "population_sans_reseau", "population_non_couverte", "densite_non_couverte", "ecart_service_mobile",
         "score_priorite", "niveau_priorite", "indice_acces", "distance_route_km",
-        "zone_blanche", "mono_operateur", "alerte_parite",
+        "zone_blanche", "zone_blanche_a_verifier", "petit_canton_peu_couvert", "mono_operateur", "alerte_parite",
         "target_agents", "missing_agents",
         "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m", "part_fibre_terrestre_km",
         "habitants_lt5km_ceet_pct", "habitants_lt5km_tde_pct", "habitants_lt5km_poste_pct",
         "indice_services_proximite", "sans_service_proximite",
         "habitants_gt10km_financier", "part_habitants_gt10km_financier_pct",
+        "gt10km_financier_plafonne", "habitants_gt10km_financier_cale",
         "nb_assurances", "nb_microfinance", "habitants_par_microfinance", "habitants_par_assurance",
     ]
     # colonnes manquantes éventuelles
@@ -240,7 +245,8 @@ def run():
         if col not in c.columns:
             c[col] = None
     c = c[canton_cols].copy()
-    for col in ["zone_blanche", "mono_operateur", "alerte_parite", "sans_service_proximite"]:
+    for col in ["zone_blanche", "zone_blanche_a_verifier", "petit_canton_peu_couvert", "mono_operateur",
+                "alerte_parite", "sans_service_proximite", "gt10km_financier_plafonne"]:
         c[col] = c[col].astype(bool)
     c = c.replace({np.nan: None, np.inf: None, -np.inf: None})
 
@@ -283,22 +289,21 @@ def run():
 
     # niveau de priorité agrégé préfecture
     pref_region = pref.set_index("prefecture")["region"].to_dict()
-    pref_scores = c.groupby("prefecture")[["score_priorite", "indice_acces"]].mean().round(1).to_dict("index")
+    pref_scores = c.groupby("prefecture")[["score_priorite", "indice_acces"]].agg(lambda s: round(float(s.mean()), 1)).to_dict("index")
     for row in pref_agg:
         s = pref_scores.get(row["prefecture"], {})
         row["score_priorite"] = s.get("score_priorite", 0.0)
         row["indice_acces"] = s.get("indice_acces", 0.0)
         row["region"] = pref_region.get(row["prefecture"], "")
-        row["niveau_priorite"] = "Haute" if row["score_priorite"] >= q67 else (
-            "Moyenne" if row["score_priorite"] >= q33 else "Faible")
-    # niveau agrégé région
-    reg_scores = c.groupby("region")[["score_priorite", "indice_acces"]].mean().round(1).to_dict("index")
+    for row, niveau in zip(pref_agg, niveaux(pd.Series([r["score_priorite"] for r in pref_agg]))):
+        row["niveau_priorite"] = str(niveau)
+    # score agrégé région, sans niveau : cinq moyennes trop proches pour être classées
+    reg_scores = c.groupby("region")[["score_priorite", "indice_acces"]].agg(lambda s: round(float(s.mean()), 1)).to_dict("index")
     for row in regions_agg:
         s = reg_scores.get(row["region"], {})
         row["score_priorite"] = s.get("score_priorite", 0.0)
         row["indice_acces"] = s.get("indice_acces", 0.0)
-        row["niveau_priorite"] = "Haute" if row["score_priorite"] >= q67 else (
-            "Moyenne" if row["score_priorite"] >= q33 else "Faible")
+        row["niveau_priorite"] = None
     national["score_priorite"] = round(float(c["score_priorite"].mean()), 1)
     national["indice_acces"] = round(float(c["indice_acces"].mean()), 1)
     national["gini_mm"] = gini
@@ -307,6 +312,10 @@ def run():
         (c["couverture_mobile_pct"] * c["population"]).sum() / c["population"].sum(), 2)
     national["zones_blanches_n"] = int(c["zone_blanche"].sum())
     national["zones_blanches_pop"] = int(c["population"].where(c["zone_blanche"], 0).sum())
+    for nom, col in [("zones_blanches_a_verifier", "zone_blanche_a_verifier"),
+                     ("petits_cantons_peu_couverts", "petit_canton_peu_couvert")]:
+        national[f"{nom}_n"] = int(c[col].sum())
+        national[f"{nom}_pop"] = int(c.loc[c[col], "population"].sum())
     national["cantons_sans_agence"] = int((c["n_agences"] == 0).sum())
     national["cantons_sans_mm"] = int((c["n_mobile_money"] == 0).sum())
     national["cantons_mono_operateur"] = int(c["mono_operateur"].sum())
@@ -325,7 +334,8 @@ def run():
         (c["habitants_lt5km_ceet_pct"] * c["population"]).sum() / c["population"].sum(), 1)
     national["habitants_lt5km_tde_pct"] = round(
         (c["habitants_lt5km_tde_pct"] * c["population"]).sum() / c["population"].sum(), 1)
-    national["habitants_gt10km_financier"] = int(c["habitants_gt10km_financier"].sum())
+    national["habitants_gt10km_financier"] = int(c["habitants_gt10km_financier_cale"].sum())
+    national["cantons_gt10km_plafonnes_n"] = int(c["gt10km_financier_plafonne"].sum())
     national["part_habitants_gt10km_financier_pct"] = round(
         national["habitants_gt10km_financier"] / national["population"] * 100, 1)
     national["n_assurances"] = int(c["nb_assurances"].sum())
@@ -364,6 +374,22 @@ def run():
     # recommandations uniques F33
     recos = []
     rid = 1
+    # 0) zones blanches : le sujet du défi, donc en premier
+    for _, r in c[c["zone_blanche"]].sort_values("population_sans_reseau", ascending=False).iterrows():
+        if r["zone_blanche_a_verifier"]:
+            just = ("Couverture officielle de 0 %, peut-être une valeur non renseignée : vérifier d'abord sur le "
+                    "terrain, puis couvrir le canton si l'absence de réseau est confirmée.")
+        else:
+            couv = f"{r['couverture_mobile_pct']:.1f}".replace(".", ",")
+            just = (f"Couverture mobile de {couv} % : couvrir les {milliers(int(r['population_sans_reseau']))} "
+                    "habitants encore sans réseau.")
+        recos.append({
+            "id": f"R{rid:03d}", "pilier": "F — Couverture du réseau mobile", "type": "zone_blanche",
+            "territoire": r["canton"], "prefecture": r["prefecture"], "region": r["region"],
+            "quantite": int(r["population_sans_reseau"]), "unite": "habitants à couvrir", "impact_incremental": 0,
+            "priorite": r["niveau_priorite"], "justification": just, "source_kpi": "F11 / F14",
+        })
+        rid += 1
     # 1) sites optimisés (impact incrémental réel du glouton)
     for s in optimisation["sites"][:25]:
         cinfo = c.set_index("canton_id").loc[s["canton_id"]] if s["canton_id"] in set(c["canton_id"]) else None
@@ -377,17 +403,16 @@ def run():
         })
         rid += 1
     # 2) cibles d'agents par préfecture (quantité, sans impact pour éviter le double compte)
-    pref_cible = sorted(pref_agg, key=lambda r: r["missing_agents"] if "missing_agents" in r else 0, reverse=True)
-    missing_by_pref = c.groupby("prefecture")["missing_agents"].sum().to_dict()
+    manques = c[c["missing_agents"] > 0].groupby("prefecture")["missing_agents"].agg(["sum", "count"])
     for row in pref_agg:
-        miss = int(missing_by_pref.get(row["prefecture"], 0))
+        miss, n_cantons = map(int, manques.loc[row["prefecture"]]) if row["prefecture"] in manques.index else (0, 0)
         if miss > 0:
             recos.append({
                 "id": f"R{rid:03d}", "pilier": "A — Densification mobile money", "type": "cible_mm",
                 "territoire": row["prefecture"], "prefecture": row["prefecture"], "region": row["region"],
                 "quantite": miss, "unite": "points MM à ajouter", "impact_incremental": 0,
                 "priorite": row.get("niveau_priorite", "Faible"),
-                "justification": f"Atteindre la dotation nationale ({nat_ratio_mm:.0f} hab./point) : cible {int(row['n_cantons'])} cantons, {miss} points manquants.",
+                "justification": f"Atteindre la dotation nationale ({nat_ratio_mm:.0f} hab./point) : il manque {milliers(miss)} points, répartis sur {n_cantons} canton{'s' if n_cantons > 1 else ''}.",
                 "source_kpi": "F28",
             })
             rid += 1
@@ -403,9 +428,17 @@ def run():
         })
         rid += 1
     # 4) actions structurantes qualitatives
+    findex = benchmark["findex"]["genre"]
+    pct = lambda v: f"{v:.1f}".replace(".", ",")  # noqa: E731
     structural = [
-        ("C — Souveraineté numérique", "datacenter", "Grand Lomé", "Maritime",
-         "Implanter un second datacenter hors Grand Lomé (les 3 sites actuels sont dans le Golfe).", "F07"),
+        ("C — Souveraineté numérique", "datacenter", "Hors Grand Lomé", "Toutes",
+         f"Étudier l'implantation d'un {national['n_datacenters'] + 1}e datacenter hors du Grand Lomé : les "
+         f"{national['n_datacenters']} centres existants sont tous dans la préfecture du Golfe. "
+         "Le site reste à choisir par une étude.", "F07"),
+        ("G — Égalité femmes-hommes", "genre", "National", "Toutes",
+         f"Aider les femmes à ouvrir et utiliser un compte mobile money : {pct(findex['compte_mobile_femmes'])} % "
+         f"en ont un, contre {pct(findex['compte_mobile_hommes'])} % des hommes "
+         f"({pct(findex['ecart_mobile'])} points d'écart).", "Findex 2024"),
         ("D — Données & transparence", "donnees", "National", "Toutes",
          "Publier la couche CANAL+ (vide en open data) et les champs d'enquête manquants.", "F05 / Q4"),
         ("E — Inclusion éducative", "education", "National", "Toutes",
@@ -416,12 +449,25 @@ def run():
     for pilier, typ, terr, reg, just, src in structural:
         recos.append({
             "id": f"R{rid:03d}", "pilier": pilier, "type": typ, "territoire": terr,
-            "prefecture": terr if terr != "National" else "", "region": reg,
+            "prefecture": "", "region": reg,
             "quantite": 1, "unite": "action structurante", "impact_incremental": 0,
-            "priorite": "Haute" if typ == "datacenter" else "Moyenne",
+            "priorite": "Haute" if typ in ("datacenter", "genre") else "Moyenne",
             "justification": just, "source_kpi": src,
         })
         rid += 1
+    suivi = {
+        "zone_blanche": "Part des habitants du canton couverts par le réseau mobile (%)",
+        "site_mm": "Point mobile money ouvert et actif à moins de 1 km du marché (oui / non)",
+        "cible_mm": "Nombre de points mobile money encore manquants dans la préfecture",
+        "parite": "Nombre d'opérateurs mobile money présents dans le canton",
+        "datacenter": "Nombre de datacenters en service hors du Grand Lomé",
+        "donnees": "Nombre de couches et d'indicateurs encore vides dans l'open data",
+        "education": "Part des écoles des zones blanches raccordées à Internet (%)",
+        "fibre": "Nombre de chefs-lieux de préfecture hors Maritime reliés à la fibre",
+        "genre": "Écart entre hommes et femmes ayant un compte mobile money (points)",
+    }
+    for r in recos:
+        r["indicateur_suivi"] = suivi[r["type"]]
 
     # zones blanches (triées par score)
     zb = c[c["zone_blanche"]].sort_values("score_priorite", ascending=False)
@@ -436,6 +482,7 @@ def run():
         "distance_route_km": r["distance_route_km"],
         "densite_hab_km2": r["densite_hab_km2"],
         "score_priorite": r["score_priorite"], "niveau_priorite": r["niveau_priorite"],
+        "population_sans_reseau": int(r["population_sans_reseau"]), "a_verifier": bool(r["zone_blanche_a_verifier"]),
     } for _, r in zb.iterrows()]
 
     # top cantons & quintiles
@@ -537,6 +584,24 @@ def run():
         q2.append({"prefecture": p, "worldpop": int(wp), "rgph": int(tot),
                    "ecart_pct": round((wp / tot - 1) * 100, 2) if tot else 0})
     q2.sort(key=lambda x: abs(x["ecart_pct"]), reverse=True)
+    q2_alertes = [e for e in q2 if abs(e["ecart_pct"]) > config.ECART_POPULATION_ALERTE_PCT]
+    # Q3 : le centre de chaque canton doit tomber dans sa préfecture selon les limites OCHA
+    centres = cantons.to_crs(config.EPSG_COUNTRY)[["canton", "prefecture", "geometry"]]
+    centres["geometry"] = centres.representative_point()
+    centres = gpd.sjoin(centres, pref.to_crs(config.EPSG_COUNTRY)[["prefecture", "geometry"]].rename(
+        columns={"prefecture": "prefecture_ocha"}), predicate="within", how="left")
+    ailleurs = centres[centres["prefecture"] != centres["prefecture_ocha"]]
+    rattachement_complet = (c["canton_id"].is_unique and c["prefecture"].notna().all()
+                            and c["prefecture"].nunique() == len(pref) and c["region"].nunique() == len(regions))
+    q3_details = []
+    if not rattachement_complet:
+        q3_details.append("Des cantons sont en double, sans préfecture, ou une préfecture n'a aucun canton.")
+    if len(ailleurs):
+        q3_details.append("Cantons dont le centre tombe dans une autre préfecture selon les limites OCHA : " + ", ".join(
+            f"{x.canton} (classé en {x.prefecture}, situé en {x.prefecture_ocha})" for x in ailleurs.itertuples()) + ".")
+    # Q4 : couches et indicateurs demandés au Géoportail mais livrés sans aucune valeur
+    couches_vides = [nom for nom, df in layers.items() if df.empty]
+    indicateurs_vides = sorted(f.stem for f in config.IND_RAW.glob("*.json") if not indicator_values(f.stem))
     quality = {
         "Q1": {
             "statut": "OK" if (int(c["population"].sum()) == 8095498 and mm_sum == 19788
@@ -552,10 +617,16 @@ def run():
                  "attendu": "≤ 100 %", "ok": bool((c["couverture_combinee_pct"].between(0, 100)).all())},
             ],
         },
-        "Q2": {"statut": "OK", "plus_grands_ecarts": q2[:5], "max_abs_pct": abs(q2[0]["ecart_pct"]) if q2 else 0},
-        "Q3": {"statut": "OK", "cantons_rattaches": int(c["prefecture"].notna().sum()), "total": len(c)},
+        "Q2": {"statut": "ALERTE" if q2_alertes else "OK", "seuil_pct": config.ECART_POPULATION_ALERTE_PCT,
+               "alertes": q2_alertes, "plus_grands_ecarts": q2[:5], "max_abs_pct": abs(q2[0]["ecart_pct"]) if q2 else 0},
+        "Q3": {"statut": "ALERTE" if q3_details else "OK", "detail": " ".join(q3_details),
+               "cantons_rattaches": int(c["prefecture"].notna().sum()), "total": len(c)},
         "Q4": {
-            "statut": "OK",
+            "statut": "ALERTE" if couches_vides or indicateurs_vides else "OK",
+            "detail": (f"Sans aucune valeur dans l'open data : {len(couches_vides)} couche(s) de points et "
+                       f"{len(indicateurs_vides)} indicateur(s) par canton."
+                       if couches_vides or indicateurs_vides else ""),
+            "couches_vides": couches_vides, "indicateurs_vides": indicateurs_vides,
             "millesimes": {"PRISE (infrastructures)": "2021/2022", "WorldPop": "2020",
                            "RGPH-5": "2022", "Findex": "2024", "WDI": "2000–2024"},
         },
@@ -576,14 +647,16 @@ def run():
         "proximity_radii_km": config.PROXIMITY_RADII_KM,
         "epsg": config.EPSG_COUNTRY,
         "statuts": {
-            "mesure_officielle": ["F11", "F20", "F34", "F35", "F37", "F38"],
-            "estimation": ["F12", "F13", "F25", "F26", "F28", "F29"],
+            "mesure_officielle": ["F11", "F20", "F34", "F35", "F37"],
+            "estimation": ["F12", "F13", "F25", "F26", "F28", "F29", "F38"],
             "scenario": ["F31"],
         },
         "limites": [
             "Campagne PRISE 2021/2022 : les effectifs peuvent avoir évolué depuis.",
             "Couverture du réseau mobile mesurée à 20 km : elle surestime probablement l'usage réel.",
             limite_couverture_nulle(c),
+            f"Distance aux services financiers : dans {national['cantons_gt10km_plafonnes_n']} cantons, l'effectif officiel "
+            "dépasse la population WorldPop ; la part y est plafonnée à 100 %.",
             "WorldPop 2020 recalé sur RGPH-5 2022 : la répartition par canton reste une estimation.",
             "Vides ou presque dans l'open data : couche CANAL+, connectivité des écoles, équipement des centres de santé, champs d'enquête détaillés.",
         ],
@@ -603,6 +676,7 @@ def run():
         "optimisation": optimisation,
         "recommandations": recos,
         "inequality": {"gini_mm": gini, "lorenz": lorenz, "top10_part_pct": top10, "duncan": duncan_block},
+        "score_priorite": solidite,
         "correlations": spearman,
         "top_cantons": top_cantons,
         "quintiles_densite": quintiles,

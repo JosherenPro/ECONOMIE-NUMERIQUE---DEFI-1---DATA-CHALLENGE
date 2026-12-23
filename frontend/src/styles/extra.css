@@ -13,17 +13,11 @@
 .track > span.warn{background:var(--s4)}
 .track > span.crit{background:var(--crit)}
 
-.donut{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4)}
-.donut-rond{flex:1 1 200px;min-width:0}
-.donut-legende{display:flex;flex-direction:column;gap:8px;flex:1 1 180px}
 
 .gauge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
 .quatre-wrap{container-type:inline-size}
 .gauge-grid.quatre{grid-template-columns:repeat(2,minmax(0,1fr))}
 @container (min-width:460px){.gauge-grid.quatre{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3)}}
-.region-anneau{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4)}
-.region-anneau .gauge{flex:0 0 auto}
-.region-anneau .region-chiffres{flex:1 1 140px}
 .gauge{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
 .gauge svg{display:block;max-width:100%;height:auto}
 .gauge .g-val{position:absolute;top:0;left:50%;transform:translateX(-50%);width:108px;height:108px;
@@ -185,3 +179,12 @@ summary{cursor:pointer;font-size:13px;color:var(--accent)}
 @media (max-width:420px){
   .gauge-grid{grid-template-columns:1fr}
 }
+
+/* ---------- en-têtes triables ---------- */
+.tri{padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:inherit;cursor:pointer}
+.tri:hover,th[aria-sort] .tri{color:var(--ink)}
+
+/* onglets de la petite carte : à la ligne plutôt qu'une barre de défilement */
+.seg{flex-wrap:wrap;overflow:visible}
+.tbl.tbl-compare{max-width:820px;table-layout:fixed}
+.tbl-compare .fs{width:100%;max-width:180px;min-width:0}

@@ -24,11 +24,11 @@ const BASE = {
   },
   score_priorite: {
     label: "Score de priorité",
-    color: (v) => priorityColor(v),
+    color: (v, p) => priorityColor(p.niveau_priorite),
     fmt: (v) => dec(v, 1),
     ramp: ["#1baf7a", "#eda100", "#d03b3b"],
-    min: 0,
-    max: 60,
+    min: "Faible",
+    max: "Haute",
   },
   indice_acces: {
     label: "Indice d'accès numérique",
@@ -149,7 +149,7 @@ export default function MapCantons({
         (!filters.prefecture || p.prefecture === filters.prefecture);
       const isSelected = selectedId && p.canton_id === selectedId;
       return {
-        fillColor: inFilter ? cfg.color(p[metric]) : "#E9EFEB",
+        fillColor: inFilter ? cfg.color(p[metric], p) : "#E9EFEB",
         fillOpacity: inFilter ? 0.82 : 0.25,
         color: isSelected ? "#0B4A3F" : "rgba(255,255,255,.75)",
         weight: isSelected ? 2.4 : 0.5,

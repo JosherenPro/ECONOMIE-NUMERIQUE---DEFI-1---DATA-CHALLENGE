@@ -60,7 +60,7 @@ export default function CantonsGraphiques({ cantons, parPrefecture }) {
           title="Population et proximité d'un service, canton par canton"
           expandable
           aide={<><b>De quoi il s'agit</b>Un point par canton. L'axe des populations est logarithmique ; la couleur donne le niveau de priorité.<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
-          lecture={<>En bas à droite, <b>beaucoup d'habitants et peu d'habitants près d'un service</b> : c'est là qu'agir en premier.</>}
+          lecture={<>En bas à droite : <b>des cantons très peuplés où peu d'habitants sont près d'un service</b>.</>}
         >
           <ResponsiveContainer width="100%" height={360}>
             <ScatterChart margin={{ top: 8, right: 12, left: 8, bottom: 18 }}>

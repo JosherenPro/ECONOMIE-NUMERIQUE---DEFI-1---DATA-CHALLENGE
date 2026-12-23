@@ -143,6 +143,17 @@ export function Pill({ children, tone = "neutre" }) {
   return <span className={`pill ${tone}`}>{children}</span>;
 }
 
+export function ThTri({ cle, label, kind, sort, onSort }) {
+  const actif = sort.key === cle;
+  return (
+    <th className={kind === "num" ? "n" : ""} aria-sort={actif ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+      <button type="button" className="tri" onClick={() => onSort({ key: cle, dir: actif ? -sort.dir : kind === "num" ? -1 : 1 })}>
+        {label}<span aria-hidden="true">{actif ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</span>
+      </button>
+    </th>
+  );
+}
+
 export function StatLine({ k, v }) {
   return (
     <div className="detail-kv">

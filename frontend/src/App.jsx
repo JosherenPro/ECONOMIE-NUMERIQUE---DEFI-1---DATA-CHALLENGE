@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadAll } from "./api";
 import { uniq } from "./lib/agg";
+import { lireAdresse, ecrireAdresse } from "./lib/adresse";
 import { PAGES } from "./components/pagesMeta";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
@@ -19,11 +20,9 @@ import Lexique from "./pages/Lexique";
 const SANS_FILTRE = ["recommandations", "benchmark", "methodologie", "lexique"];
 
 export default function App() {
-  const initial = typeof window !== "undefined" ? window.location.hash.replace("#", "") : "";
-  const [page, setPageState] = useState(PAGES[initial] ? initial : "overview");
+  const [hash, setHash] = useState(window.location.hash);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [filters, setFilters] = useState({ region: "", prefecture: "" });
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem("atlas-num:folded") === "1";
@@ -43,16 +42,16 @@ export default function App() {
     });
   };
 
+  const { page, filters } = useMemo(() => lireAdresse(hash, PAGES, data?.cantons), [hash, data]);
   const setPage = (p) => {
-    setPageState(p);
-    if (typeof window !== "undefined") window.location.hash = p;
+    window.location.hash = ecrireAdresse(p, filters);
+  };
+  const setFilters = (f) => {
+    window.location.hash = ecrireAdresse(page, typeof f === "function" ? f(filters) : f);
   };
 
   useEffect(() => {
-    const onHash = () => {
-      const h = window.location.hash.replace("#", "");
-      if (PAGES[h]) setPageState(h);
-    };
+    const onHash = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -156,7 +155,7 @@ export default function App() {
         {page === "benchmark" && <Benchmark {...pageProps} />}
         {page === "recommandations" && <Recommandations {...pageProps} />}
         {page === "methodologie" && <Methodologie {...pageProps} />}
-        {page === "lexique" && <Lexique />}
+        {page === "lexique" && <Lexique {...pageProps} />}
 
         <footer className="footer-note">
           <span>Atlas du numérique — Togo · Défi 1 Économie numérique</span>

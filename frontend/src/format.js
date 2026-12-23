@@ -47,11 +47,7 @@ export function coverageColor(v) {
   return stops[i];
 }
 
-export function priorityColor(v) {
-  if (v === null || v === undefined) return "#EFF1EF";
-  if (v >= 45) return "#d03b3b";
-  if (v >= 25) return "#eda100";
-  return "#1baf7a";
-}
+const COULEURS_NIVEAU = { Haute: "#d03b3b", Moyenne: "#eda100", Faible: "#1baf7a" };
+export const priorityColor = (niveau) => COULEURS_NIVEAU[niveau] || "#EFF1EF";
 
 export const SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"];

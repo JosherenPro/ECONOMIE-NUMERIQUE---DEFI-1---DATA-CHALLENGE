@@ -85,7 +85,8 @@ export default function Carte({ data, filters, setFilters }) {
                     </div>
                     <div className="chips-inline mt3">
                       <Pill tone={levelClass(detail.niveau_priorite)}>Priorité {detail.niveau_priorite}</Pill>
-                      {detail.zone_blanche && <Pill tone="haute">Zone blanche</Pill>}
+                      {detail.zone_blanche && <Pill tone="haute">{detail.zone_blanche_a_verifier ? "Zone blanche à vérifier" : "Zone blanche"}</Pill>}
+                      {detail.petit_canton_peu_couvert && <Pill tone="moyenne">Petit canton peu couvert</Pill>}
                       {detail.mono_operateur && <Pill tone="moyenne">Un seul opérateur</Pill>}
                     </div>
                   </div>
@@ -94,6 +95,7 @@ export default function Carte({ data, filters, setFilters }) {
                   <StatLine k="Superficie" v={`${fmt(detail.area_km2)} km²`} />
                   <StatLine k="Densité" v={`${fmt(detail.densite_hab_km2)} hab./km²`} />
                   <StatLine k="Couverture du réseau mobile" v={pct(detail.couverture_mobile_pct)} />
+                  <StatLine k="Habitants sans réseau mobile" v={fmt(detail.population_sans_reseau)} />
                   <StatLine k="Près d'un service numérique" v={pct(detail.couverture_combinee_pct)} />
                   <StatLine k="Habitants loin d'un service numérique" v={fmt(detail.population_non_couverte)} />
                   <StatLine k="Points mobile money" v={fmt(detail.n_mobile_money)} />

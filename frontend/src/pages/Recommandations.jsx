@@ -3,6 +3,7 @@ import { Panel, Kpi, ChartTip } from "../components/ui";
 import { fmt, dec, pct } from "../format";
 import { TERMES } from "../lexique";
 import RecoSynthese from "./recommandations/RecoSynthese";
+import RecoZones from "./recommandations/RecoZones";
 import RecoTable from "./recommandations/RecoTable";
 import RecoScenarios from "./recommandations/RecoScenarios";
 
@@ -10,6 +11,7 @@ export default function Recommandations({ data }) {
   const recos = data.recommandations;
   const opt = data.optimisation;
 
+  const nat = data.summary.national;
   const sitesListes = recos.filter((r) => r.type === "site_mm");
   const partListes = opt.population_supplementaire
     ? (sitesListes.reduce((s, r) => s + r.impact_incremental, 0) / opt.population_supplementaire) * 100
@@ -20,6 +22,7 @@ export default function Recommandations({ data }) {
       <div className="grid">
         <div className="c12">
           <div className="kpi-trio">
+            <Kpi label="Habitants à couvrir dans les zones blanches" value={fmt(data.zones.reduce((s, z) => s + z.population_sans_reseau, 0))} note={`${fmt(data.zones.length)} cantons, dont ${fmt(nat.zones_blanches_a_verifier_n)} à vérifier d'abord`} />
             <Kpi label="Actions proposées" value={fmt(recos.length)} note="Détaillées dans le tableau ci-dessous" />
             <Kpi label={`Habitants rapprochés par ${fmt(opt.k)} nouveaux points`} value={`+${fmt(opt.population_supplementaire)}`} note="Nouveaux habitants à moins de 1 km d'un point mobile money" />
             <Kpi label="Population à moins de 1 km d'un point mobile money" value={`${dec(opt.couverture_actuelle_pct, 1)} → ${pct(opt.couverture_finale_pct)}`} note={`Aujourd'hui, puis avec les ${fmt(opt.k)} nouveaux points`} />
@@ -28,6 +31,10 @@ export default function Recommandations({ data }) {
 
         <div className="c12">
           <RecoSynthese data={data} />
+        </div>
+
+        <div className="c12">
+          <RecoZones zones={data.zones} />
         </div>
 
         <div className="c12">

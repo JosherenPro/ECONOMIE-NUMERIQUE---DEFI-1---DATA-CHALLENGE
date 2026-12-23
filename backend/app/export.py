@@ -45,6 +45,8 @@ def export_geojson(cantons, c_out, pref, regions, layers):
         "niveau_priorite", "indice_acces", "zone_blanche", "n_mobile_money", "n_agences",
         "n_ecoles", "n_sante", "fibre_enterree_m", "fibre_aerien_m", "adsl_cuivre_m",
         "part_fibre_terrestre_km", "indice_services_proximite", "habitants_gt10km_financier",
+        "part_habitants_gt10km_financier_pct", "habitants_gt10km_financier_cale", "gt10km_financier_plafonne",
+        "population_sans_reseau", "zone_blanche_a_verifier", "petit_canton_peu_couvert",
     ]
     gj = json.loads(cantons.to_json())
     by_id = c_out.set_index("canton_id").to_dict("index")

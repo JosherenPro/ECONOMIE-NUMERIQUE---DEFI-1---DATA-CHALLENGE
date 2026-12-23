@@ -1,5 +1,7 @@
 # Analyse des données et des deux projets — Défi 1 « Économie numérique au Togo »
 
+> **Document historique, valeurs anciennes.** Il décrit le travail d'avant la fusion. Pour les valeurs et définitions actuelles, voir [le dictionnaire des KPI](../../Dictionnaire_KPI_Defi1.pdf) et [le README](../../README.md).
+
 > **Objet.** État des lieux avant fusion : ce que demande le défi, ce que la plateforme met à disposition, ce que chacun des deux projets a fait des données, ce qui reste inexploité, et ce que le développeur doit retenir de la documentation.
 >
 > **Équipe.** Documentation : vous · Développement : votre coéquipier.
@@ -8,7 +10,7 @@
 >
 > **Ce qui a été consulté.** Dossier local `def1` (code, données brutes, `DEFI.md`, `README.md`, `open_data_config.json`, `indicators.json`) ; README et `coverage_model.py` du dépôt B sur GitHub. **Non consultés** : la page du défi sur datalab.gouv.tg (elle ne contient que le titre et des métadonnées dans sa version lisible hors navigateur), le dépôt A sur GitHub (accès refusé aux robots, remplacé par la copie locale) et les deux applications en ligne.
 >
-> **Documents liés** : `KPI_DICTIONARY.md` (fiche de chaque KPI) · `KPI_FUSION.md` (choix A/B) · `../KPI_DASHBOARDS.md` (analyse détaillée des deux projets).
+> **Documents liés** : `Dictionnaire_KPI_Defi1.pdf` (à la racine du dépôt) (fiche de chaque KPI) · `KPI_FUSION.md` (choix A/B) · `KPI_DASHBOARDS.md` (absent du dépôt) (analyse détaillée des deux projets).
 
 ---
 
@@ -110,7 +112,7 @@ Le fichier `data/raw/geodata/open_data_config.json` est la configuration de l'AP
 | Limites administratives | Géoportail | OCHA COD-AB |
 | Banque mondiale, Findex | oui | non |
 
-Les deux projets s'appuient sur **le même noyau de 6 couches**, avec les mêmes effectifs (90 agences, 19 788 points MM, 3 datacenters). Ils diffèrent par la population, les limites administratives et la méthode de couverture, ce qui rend leurs taux non comparables (voir `../KPI_DASHBOARDS.md`, §5.1).
+Les deux projets s'appuient sur **le même noyau de 6 couches**, avec les mêmes effectifs (90 agences, 19 788 points MM, 3 datacenters). Ils diffèrent par la population, les limites administratives et la méthode de couverture, ce qui rend leurs taux non comparables (voir `KPI_DASHBOARDS.md` (absent du dépôt), §5.1).
 
 ---
 
@@ -133,7 +135,7 @@ Le catalogue contient des éléments directement utiles au défi que **ni A ni B
 
 | # | Sujet | Constat | Conséquence |
 |---|---|---|---|
-| 1 | Bug de projection dans B | `compute_coverage` : les points sont reprojetés en mètres, les polygones de préfectures sont utilisés tels quels dans `_coverage_ratio`. La page GitHub consultée (branche principale) ne montre aucun `to_crs` sur les préfectures. À confirmer en lisant l'appelant et `config.COUNTRY_EPSG` | Couvertures à 0 % dans le cache, scores et recommandations faussés (détail dans `../KPI_DASHBOARDS.md`, §5.2) |
+| 1 | Bug de projection dans B | `compute_coverage` : les points sont reprojetés en mètres, les polygones de préfectures sont utilisés tels quels dans `_coverage_ratio`. La page GitHub consultée (branche principale) ne montre aucun `to_crs` sur les préfectures. À confirmer en lisant l'appelant et `config.COUNTRY_EPSG` | Couvertures à 0 % dans le cache, scores et recommandations faussés (détail dans `KPI_DASHBOARDS.md` (absent du dépôt), §5.2) |
 | 2 | Double comptage des opérateurs dans B | Éclatement de la colonne `operateurs` : 31 089 occurrences pour 19 788 points | Parts de marché fausses ; A applique déjà la bonne classification |
 | 3 | Deux populations | WorldPop 2020 (8 260 805) et RGPH-5 2022 (8 095 498) | Recalage de WorldPop sur le recensement |
 | 4 | Deux nomenclatures | 51 préfectures (Géoportail) contre 39 (OCHA) | Table de passage à construire avant toute agrégation commune |
@@ -152,10 +154,10 @@ Le catalogue contient des éléments directement utiles au défi que **ni A ni B
 
 **Documents à transmettre au développeur comme spécification**
 1. `KPI_FUSION.md` : quels KPI garder, ce qui est écarté et pourquoi.
-2. `KPI_DICTIONARY.md` : formule, jeux de données et colonnes de chaque KPI, plus les colonnes nouvelles à créer dans la table canton.
-3. `../KPI_DASHBOARDS.md` : détail des fiches sources et des anomalies, section 5.
+2. `Dictionnaire_KPI_Defi1.pdf` (à la racine du dépôt) : formule, jeux de données et colonnes de chaque KPI, plus les colonnes nouvelles à créer dans la table canton.
+3. `KPI_DASHBOARDS.md` (absent du dépôt) : détail des fiches sources et des anomalies, section 5.
 
-**Ordre de travail suggéré (issu de la section 6 de `../KPI_DASHBOARDS.md`)**
+**Ordre de travail suggéré (issu de la section 6 de `KPI_DASHBOARDS.md` (absent du dépôt))**
 1. Corriger le CRS et le double comptage dans B, et ajouter les contrôles Q1 (couverture non nulle, population couverte ≤ population).
 2. Construire la table de passage 51 ↔ 39 et le recalage WorldPop / RGPH-5.
 3. Produire la table canton fusionnée (colonnes de la section 1 du dictionnaire) et régénérer F13, F26, F27, F28, F30.

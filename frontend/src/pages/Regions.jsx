@@ -4,6 +4,13 @@ import { Panel, ChartTip } from "../components/ui";
 import { fmt, dec, pct, compact } from "../format";
 import { TERMES } from "../lexique";
 
+const OPERATEURS = [
+  ["n_mm_togocom", "Togocom seul", "var(--s1)"],
+  ["n_mm_moov", "Moov seul", "var(--s2)"],
+  ["n_mm_multi", "Togocom et Moov", "var(--s3)"],
+  ["n_mm_nsp", "Non précisé", "var(--line-2)"],
+];
+
 function TickRegion({ x, y, payload, populations }) {
   return (
     <text x={x} y={y} textAnchor="middle" fontSize={10}>
@@ -19,6 +26,14 @@ export default function Regions({ data, filters }) {
     return [...data.summary.regions].sort((a, b) => b.population - a.population);
   }, [data.summary.regions, filters.region]);
 
+  const operateursParRegion = regions.map(({ region }) => {
+    const sub = data.cantons.filter((c) => c.region === region);
+    return {
+      region,
+      ...Object.fromEntries(OPERATEURS.map(([k]) => [k, sub.reduce((s, c) => s + (Number(c[k]) || 0), 0)])),
+    };
+  });
+
   const populations = Object.fromEntries(regions.map((r) => [r.region, r.population]));
   const chartData = regions.map((r) => ({
     region: r.region,
@@ -30,7 +45,7 @@ export default function Regions({ data, filters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        <div className="c12">
+        <div className="c6">
           <Panel
             title="Par région : population, réseau mobile et proximité d'un service"
             expandable
@@ -43,13 +58,38 @@ export default function Regions({ data, filters }) {
                 <XAxis dataKey="region" interval={0} height={38} tick={<TickRegion populations={populations} />} axisLine={false} tickLine={false} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} %`} />
                 <Tooltip content={<ChartTip formatter={(v) => pct(v)} />} />
-                <Bar isAnimationActive={false} dataKey="mobile" name="Réseau mobile" fill="var(--s3)" radius={[2, 2, 0, 0]} maxBarSize={40} />
-                <Bar isAnimationActive={false} dataKey="couverture" name="Près d'un service numérique" fill="var(--s1)" radius={[2, 2, 0, 0]} maxBarSize={40} />
+                <Bar isAnimationActive={false} dataKey="mobile" name="Réseau mobile" fill="var(--s3)" radius={[2, 2, 0, 0]} maxBarSize={26} />
+                <Bar isAnimationActive={false} dataKey="couverture" name="Près d'un service numérique" fill="var(--s1)" radius={[2, 2, 0, 0]} maxBarSize={26} />
               </BarChart>
             </ResponsiveContainer>
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Réseau mobile</span>
               <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Près d'un service numérique</span>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="c6">
+          <Panel
+            title="Points mobile money par région et opérateur"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Chaque barre additionne les points d'une région, découpés par opérateur accepté.<b>Source</b>Registre des agents, Géoportail national.</>}
+          >
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={operateursParRegion} layout="vertical" margin={{ top: 4, right: 12, left: 10, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => compact(v)} />
+                <YAxis type="category" dataKey="region" width={72} interval={0} tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTip formatter={(v) => fmt(v)} />} />
+                {OPERATEURS.map(([k, nom, couleur]) => (
+                  <Bar key={k} isAnimationActive={false} dataKey={k} name={nom} stackId="a" fill={couleur} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="legend">
+              {OPERATEURS.map(([k, nom, couleur]) => (
+                <span className="lg" key={k}><span className="key" style={{ background: couleur }} />{nom}</span>
+              ))}
             </div>
           </Panel>
         </div>

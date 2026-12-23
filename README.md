@@ -136,6 +136,7 @@ frontend/
   dist/                         site construit
 docs/
   rapport/Rapport_Defi1.pptx    rapport du défi
+  rapport/Rapport_Defi1.pdf     le même rapport en PDF
   NOTE_RAPPORT.md               chiffres et messages pour le rapport
   dictionnaire_kpi/generer.mjs  génère le dictionnaire des KPI
   PLAN_CORRECTION.md            état du projet avant corrections

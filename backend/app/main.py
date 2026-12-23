@@ -222,6 +222,11 @@ def export_indicateurs():
 if config.PROCESSED_DIR.exists():
     app.mount("/data", StaticFiles(directory=str(config.PROCESSED_DIR)), name="data")
 
+# --- version « une page » (frontend/une-page), à côté du site complet ------
+UNE_PAGE_DIST = config.BACKEND_DIR.parent / "frontend" / "une-page" / "dist"
+if UNE_PAGE_DIST.exists():
+    app.mount("/une-page", StaticFiles(directory=str(UNE_PAGE_DIST), html=True), name="une-page")
+
 # --- frontend React (build Vite) ------------------------------------------
 FRONTEND_DIST = config.BACKEND_DIR.parent / "frontend" / "dist"
 if FRONTEND_DIST.exists():

@@ -62,6 +62,22 @@ const BASE = {
     min: 0,
     max: 100,
   },
+  population_sans_reseau: {
+    label: "Habitants sans réseau mobile",
+    color: (v) => coverageColor(Math.min(100, (Number(v) || 0) / 400)),
+    fmt: (v) => `${fmt(v)} hab.`,
+    ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
+    min: 0,
+    max: "40 000 et plus",
+  },
+  part_habitants_gt10km_financier_pct: {
+    label: "Habitants à plus de 10 km d'un service financier",
+    color: (v) => coverageColor(v),
+    fmt: (v) => pct(v),
+    ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
+    min: "0 %",
+    max: "100 %",
+  },
 };
 
 function MapResizer() {
@@ -76,7 +92,7 @@ function MapResizer() {
   return null;
 }
 
-function MapAutoFit({ geo, region, prefecture }) {
+function MapAutoFit({ geo, region, prefecture, zoomPays, margeDroite }) {
   const map = useMap();
   useEffect(() => {
     if (!geo?.features?.length) return;
@@ -90,12 +106,13 @@ function MapAutoFit({ geo, region, prefecture }) {
     const bounds = L.geoJSON({ type: "FeatureCollection", features: matching }).getBounds();
     if (bounds.isValid()) {
       map.fitBounds(bounds, {
-        padding: [20, 20],
-        maxZoom: prefecture ? 11 : region ? 9 : 7,
+        paddingTopLeft: [20, 20],
+        paddingBottomRight: [20 + margeDroite, 20],
+        maxZoom: prefecture ? 11 : region ? 9 : zoomPays,
         animate: false,
       });
     }
-  }, [geo, region, prefecture, map]);
+  }, [geo, region, prefecture, zoomPays, margeDroite, map]);
   return null;
 }
 
@@ -108,6 +125,9 @@ export default function MapCantons({
   selectedId,
   showLegend = true,
   className = "",
+  zoomPays = 7,
+  margeDroite = 0,
+  children,
 }) {
   const [geo, setGeo] = useState(null);
   const [points, setPoints] = useState({});
@@ -191,7 +211,7 @@ export default function MapCantons({
         whenReady={() => {}}
       >
         <MapResizer />
-        <MapAutoFit geo={geo} region={filters.region} prefecture={filters.prefecture} />
+        <MapAutoFit geo={geo} region={filters.region} prefecture={filters.prefecture} zoomPays={zoomPays} margeDroite={margeDroite} />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -221,6 +241,7 @@ export default function MapCantons({
         {overlays.agences && points.agences && (
           <PointsLayer data={points.agences} radius={4} color="#0B4A3F" />
         )}
+        {children}
         {showLegend && (
           <div className="map-legend">
             <div className="lg-title">{cfg.label}</div>

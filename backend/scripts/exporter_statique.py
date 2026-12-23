@@ -3,7 +3,7 @@
 L'API ne fait que lire des données figées : chaque route est donc écrite en
 fichier, à partir des mêmes fonctions que le serveur.
 
-    cd frontend && npm run build && cd ..
+    cd frontend && npm run build && npm run build:une-page && cd ..
     PYTHONPATH=backend python backend/scripts/exporter_statique.py
     cd build/site && vercel deploy --prod
 """
@@ -36,6 +36,7 @@ def exporter() -> None:
             shutil.rmtree(ancien) if ancien.is_dir() else ancien.unlink()
 
     shutil.copytree(RACINE / "frontend" / "dist", SITE, dirs_exist_ok=True)
+    shutil.copytree(RACINE / "frontend" / "une-page" / "dist", SITE / "une-page")
     shutil.copytree(config.PROCESSED_DIR, SITE / "data", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("cache.json", "table_canton.csv"))
 

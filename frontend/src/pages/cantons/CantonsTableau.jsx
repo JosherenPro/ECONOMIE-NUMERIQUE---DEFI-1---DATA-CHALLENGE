@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Panel, Pill } from "../../components/ui";
 import { fmt, dec, pct, levelClass } from "../../format";
+import { TERMES } from "../../lexique";
 
 const PAGE_SIZE = 15;
 
@@ -8,18 +9,18 @@ const COLS = [
   ["canton", "Canton", "text"],
   ["prefecture", "Préfecture", "text"],
   ["population", "Population", "num"],
-  ["couverture_mobile_pct", "Couv. mobile", "num"],
-  ["couverture_combinee_pct", "Couv. combinée", "num"],
-  ["n_mobile_money", "Points MM", "num"],
-  ["score_priorite", "Score", "num"],
-  ["niveau_priorite", "Priorité", "text"],
+  ["couverture_mobile_pct", "Réseau mobile (%)", "num"],
+  ["couverture_combinee_pct", "Près d'un service (%)", "num"],
+  ["n_mobile_money", "Points mobile money", "num"],
+  ["score_priorite", "Score de priorité", "num"],
+  ["niveau_priorite", "Niveau de priorité", "text"],
 ];
 
 // équipements et enclavement, ajoutés quand on ne regarde que les zones blanches
 const COLS_ZB = [
   ["n_agences", "Agences", "num"],
   ["n_ecoles", "Écoles", "num"],
-  ["distance_route_km", "Route (km)", "num"],
+  ["distance_route_km", "Distance à la route (km)", "num"],
 ];
 
 const FORMATS = {
@@ -77,7 +78,7 @@ export default function CantonsTableau({ cantons }) {
   return (
     <Panel
       title="Classement des cantons"
-      aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier. « ZB » signale une zone blanche. Le fichier CSV contient tous les cantons et toutes les colonnes.</>}
+      aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier. Le fichier CSV contient tous les cantons et toutes les colonnes.<b>{TERMES.service.terme}</b>{TERMES.service.def}<b>{TERMES.zoneBlanche.terme}</b>{TERMES.zoneBlanche.def}</>}
       right={
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input className="search-input" placeholder="Canton, préfecture, code…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
@@ -104,7 +105,7 @@ export default function CantonsTableau({ cantons }) {
               <tr key={c.canton_id}>
                 <td className="strong">
                   {c.canton}
-                  {c.zone_blanche && <> <Pill tone="haute">ZB</Pill></>}
+                  {c.zone_blanche && <> <Pill tone="haute">Zone blanche</Pill></>}
                 </td>
                 <td>{c.prefecture}</td>
                 {colonnes.slice(2, -1).map(([k]) => <td className="n" key={k}>{FORMATS[k](c[k])}</td>)}

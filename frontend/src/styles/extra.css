@@ -18,7 +18,9 @@
 .donut-legende{display:flex;flex-direction:column;gap:8px;flex:1 1 180px}
 
 .gauge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
-.gauge-grid.quatre{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.quatre-wrap{container-type:inline-size}
+.gauge-grid.quatre{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (min-width:460px){.gauge-grid.quatre{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3)}}
 .region-anneau{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4)}
 .region-anneau .gauge{flex:0 0 auto}
 .region-anneau .region-chiffres{flex:1 1 140px}
@@ -100,6 +102,10 @@
 
 .liste{margin:0;padding-left:18px;font-size:13px;line-height:1.9;color:var(--ink-2)}
 .liste a{color:var(--accent)}
+.lexique{margin:0;display:flex;flex-direction:column;gap:12px}
+.lexique dt{font-weight:600;font-size:13px}
+.lexique dd{margin:2px 0 0;font-size:13px;line-height:1.55;color:var(--ink-2)}
+.lexique-recherche{width:100%;max-width:360px}
 summary{cursor:pointer;font-size:13px;color:var(--accent)}
 .tbl-indicateurs{min-width:900px}
 

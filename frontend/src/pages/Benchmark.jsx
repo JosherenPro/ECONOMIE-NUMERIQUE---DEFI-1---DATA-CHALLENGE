@@ -1,6 +1,7 @@
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { Panel, ChartTip, BarList, Gauge } from "../components/ui";
 import { fmt, dec, pct } from "../format";
+import { TERMES } from "../lexique";
 
 export default function Benchmark({ data }) {
   const b = data.benchmark;
@@ -53,7 +54,7 @@ export default function Benchmark({ data }) {
             </ResponsiveContainer>
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: "var(--accent)" }} />Togo : internautes (%)</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Togo : haut débit (/ 100 hab.)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Togo : haut débit fixe (abonnements pour 100 hab.)</span>
               <span className="lg"><span className="key" style={{ background: "var(--s1)", opacity: 0.55 }} />Voisins : internautes</span>
               <span className="lg"><span className="key" style={{ background: "var(--s4)", opacity: 0.55 }} />Voisins : haut débit</span>
             </div>
@@ -64,7 +65,7 @@ export default function Benchmark({ data }) {
           <Panel
             title="Le numérique au Togo depuis 2000"
             expandable
-            aide={<><b>De quoi il s'agit</b>Internautes en % de la population ; mobile et haut débit en abonnements pour 100 habitants.<b>Source</b>Banque mondiale.</>}
+            aide={<><b>De quoi il s'agit</b>Internautes en % de la population ; mobile et haut débit en abonnements pour 100 habitants.<b>{TERMES.abonnements.terme}</b>{TERMES.abonnements.def}<b>Source</b>Banque mondiale.</>}
             lecture={debut && <>En {debut.year}, la part d'internautes n'était que de <b>{pct(debut.internet)}</b>.</>}
           >
             <ResponsiveContainer width="100%" height={280}>
@@ -80,8 +81,8 @@ export default function Benchmark({ data }) {
             </ResponsiveContainer>
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Internautes (%)</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Mobiles (/ 100 hab.)</span>
-              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Haut débit (/ 100 hab.)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Abonnements mobiles (pour 100 hab.)</span>
+              <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Abonnements haut débit fixe (pour 100 hab.)</span>
             </div>
           </Panel>
         </div>
@@ -94,7 +95,7 @@ export default function Benchmark({ data }) {
             <div className="tblwrap">
               <table className="tbl tbl-compact">
                 <thead>
-                  <tr><th>Pays</th><th className="n">Mobiles / 100 hab.</th><th className="n">PIB / hab. (USD)</th><th className="n">Population</th></tr>
+                  <tr><th>Pays</th><th className="n">Abonnements mobiles / 100 hab.</th><th className="n">PIB par habitant (USD)</th><th className="n">Population</th></tr>
                 </thead>
                 <tbody>
                   {comp.map((c) => (
@@ -135,7 +136,7 @@ export default function Benchmark({ data }) {
           <Panel
             title="Comptes et paiements au Togo"
             expandable
-            aide={<><b>De quoi il s'agit</b>Part des adultes qui ont un compte ou utilisent le service.<b>Source</b>Global Findex 2024.</>}
+            aide={<><b>De quoi il s'agit</b>Part des adultes qui ont un compte ou utilisent le service.<b>{TERMES.compte.terme}</b>{TERMES.compte.def}<b>Source</b>Global Findex 2024.</>}
             lecture={<><b>{pct(tgoF.agents_trop_loin)}</b> des adultes disent qu'un agent mobile money est trop loin.</>}
           >
             <div className="gauge-grid">

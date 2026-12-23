@@ -6,6 +6,7 @@ import { Panel, Kpi, ChartTip, BarList } from "../components/ui";
 import Donut from "../components/Donut";
 import { filterCantons } from "../lib/agg";
 import { fmt, dec, compact, SERIES } from "../format";
+import { TERMES } from "../lexique";
 
 const axe = { tick: { fontSize: 10, fill: "var(--ink-3)" }, axisLine: false, tickLine: false };
 
@@ -89,13 +90,13 @@ export default function Operateurs({ data, filters }) {
         <div className="c6">
           <Panel
             title="Cantons à un seul opérateur"
-            aide={<><b>De quoi il s'agit</b>Cantons où les points mobile money ne sont rattachés qu'à Togocom, ou qu'à Moov.<b>Score de priorité</b>De 0 à 100. À partir de 25, avec des habitants non couverts, le canton est en alerte de parité.</>}
+            aide={<><b>De quoi il s'agit</b>Cantons où les points mobile money ne sont rattachés qu'à Togocom, ou qu'à Moov.<b>{TERMES.score.terme}</b>{TERMES.score.def}<b>Cantons signalés</b>Un seul opérateur, des habitants loin d'un service numérique et un score d'au moins 25.</>}
             lecture="Classés du plus au moins prioritaire."
           >
             <div className="tblwrap table-scroll">
               <table className="tbl tbl-compact">
                 <thead>
-                  <tr><th>Canton</th><th className="n">Population</th><th className="n">Togocom</th><th className="n">Moov</th><th className="n">Score</th></tr>
+                  <tr><th>Canton</th><th className="n">Population</th><th className="n">Points Togocom</th><th className="n">Points Moov</th><th className="n">Score de priorité</th></tr>
                 </thead>
                 <tbody>
                   {mono.map((c) => (
@@ -118,14 +119,14 @@ export default function Operateurs({ data, filters }) {
           <Panel
             title="Concentration des points mobile money"
             expandable
-            aide={<><b>De quoi il s'agit</b>Part cumulée des points quand on classe les cantons du moins doté au mieux doté (courbe de Lorenz), pour tout le pays. Plus la courbe est creuse, plus les points sont concentrés.</>}
-            lecture={<>Les 10 % de cantons les mieux dotés détiennent <b>{dec(inegalite.top10_part_pct, 1)} %</b> des points (indice de Gini : {dec(inegalite.gini_mm, 3)}).</>}
+            aide={<><b>{TERMES.lorenz.terme}</b>{TERMES.lorenz.def}<b>{TERMES.gini.terme}</b>{TERMES.gini.def}<b>Périmètre</b>Tout le pays.</>}
+            lecture={<>Les 10 % de cantons les mieux dotés détiennent <b>{dec(inegalite.top10_part_pct, 1)} %</b> des points (indice de Gini : {dec(inegalite.gini_mm, 3)} sur 1).</>}
           >
             <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={inegalite.lorenz || []} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+              <LineChart data={inegalite.lorenz || []} margin={{ top: 8, right: 12, left: 8, bottom: 16 }}>
                 <CartesianGrid stroke="var(--grid)" />
-                <XAxis type="number" dataKey="part_cantons" domain={[0, 100]} {...axe} tickFormatter={(v) => `${dec(v, 0)} %`} />
-                <YAxis domain={[0, 100]} {...axe} tickFormatter={(v) => `${v} %`} />
+                <XAxis type="number" dataKey="part_cantons" domain={[0, 100]} {...axe} tickFormatter={(v) => `${dec(v, 0)} %`} label={{ value: "Part des cantons, du moins au mieux doté", position: "insideBottom", offset: -10, fontSize: 11, fill: "var(--ink-2)" }} />
+                <YAxis domain={[0, 100]} {...axe} tickFormatter={(v) => `${v} %`} label={{ value: "Part des points", angle: -90, position: "insideLeft", offset: 0, fontSize: 11, fill: "var(--ink-2)", style: { textAnchor: "middle" } }} />
                 <Tooltip content={<ChartTip formatter={(v) => `${dec(v, 1)} %`} />} />
                 <Line isAnimationActive={false} type="monotone" dataKey="part_points" name="Part cumulée des points" stroke="var(--s2)" strokeWidth={2} dot={false} />
               </LineChart>

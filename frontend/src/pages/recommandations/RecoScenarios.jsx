@@ -1,5 +1,6 @@
 import { Panel } from "../../components/ui";
 import { fmt, dec } from "../../format";
+import { TERMES } from "../../lexique";
 
 const NOMS = { tendanciel: "Tendanciel", accelere: "Accéléré", ambitieux: "Ambitieux" };
 
@@ -7,7 +8,7 @@ export default function RecoScenarios({ scenarios }) {
   return (
     <Panel
       title="Trois scénarios à l'horizon 2030"
-      aide={<><b>De quoi il s'agit</b>La population en zone blanche baisse chaque année d'un pourcentage fixé à l'avance.<b>Attention</b>Les « nouveaux sites » des scénarios ne sont pas les sites du tableau ci-dessus.</>}
+      aide={<><b>De quoi il s'agit</b>La population en zone blanche baisse chaque année d'un pourcentage fixé à l'avance.<b>{TERMES.zoneBlanche.terme}</b>{TERMES.zoneBlanche.def}<b>Attention</b>Les « nouveaux sites » des scénarios ne sont pas les points mobile money du tableau ci-dessus.</>}
       lecture={<>Ces chiffres sont des <b>hypothèses</b>, pas des prévisions : rythmes, budgets, nombres de sites et couvertures visées sont supposés, sans calcul qui les relie entre eux.</>}
     >
       <div className="tblwrap">
@@ -16,10 +17,10 @@ export default function RecoScenarios({ scenarios }) {
             <tr>
               <th>Scénario</th>
               <th className="n">Baisse par an</th>
-              <th className="n">Zone blanche en 2030</th>
+              <th className="n">Habitants en zone blanche en 2030</th>
               <th className="n">Budget supposé</th>
-              <th className="n">Sites supposés</th>
-              <th className="n">Couverture visée</th>
+              <th className="n">Nouveaux sites supposés</th>
+              <th className="n">Couverture visée (supposée)</th>
             </tr>
           </thead>
           <tbody>

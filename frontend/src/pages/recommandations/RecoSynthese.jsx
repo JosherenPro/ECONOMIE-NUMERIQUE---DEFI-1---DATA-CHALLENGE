@@ -1,5 +1,6 @@
 import { Panel } from "../../components/ui";
 import { fmt, dec } from "../../format";
+import { TERMES } from "../../lexique";
 
 const fibreM = (c) => (Number(c.fibre_enterree_m) || 0) + (Number(c.fibre_aerien_m) || 0);
 
@@ -25,17 +26,17 @@ function synthese({ summary, cantons, recommandations, optimisation }) {
       constat: <><b>{fmt(nat.marches_sans_mm)}</b> des {fmt(nat.n_marches)} marchés n'ont aucun point mobile money à moins de 1 km.</>,
       decision: "Ouvrir d'abord les points sur les marchés qui font gagner le plus d'habitants, puis amener chaque canton à la moyenne nationale.",
       preuves: [
-        premierSite && [`+${fmt(premierSite.gain_hab)}`, `habitants avec le premier site, à ${premierSite.canton}`],
+        premierSite && [`+${fmt(premierSite.gain_hab)}`, `habitants avec le premier nouveau point, à ${premierSite.canton}`],
         [fmt(sum(cibles, (r) => r.quantite)), "points à ajouter pour que chaque canton atteigne la moyenne"],
         [fmt(nat.population / Math.max(1, nat.n_mobile_money)), "habitants par point, la moyenne nationale"],
         retard && [fmt(retard.quantite), `points manquants à ${retard.territoire}, le plus grand retard`],
       ].filter(Boolean),
     },
     {
-      domaine: "Souveraineté numérique",
+      domaine: "Datacenters et fibre",
       titre: "Installer un datacenter hors du Grand Lomé et étendre la fibre",
       constat: <>Les <b>{fmt(nat.n_datacenters)}</b> datacenters du pays sont {prefsDatacenter.length === 1 ? <>tous dans la préfecture {prefsDatacenter[0]}</> : <>répartis dans {prefsDatacenter.join(", ")}</>}.</>,
-      decision: "Implanter un second site hors du Grand Lomé et prolonger la fibre vers les chefs-lieux de préfecture hors de la région Maritime.",
+      decision: "Implanter un second datacenter hors du Grand Lomé et prolonger la fibre vers les chefs-lieux de préfecture hors de la région Maritime.",
       preuves: [
         [`${dec(partFibreMaritime, 0)} %`, "des kilomètres de fibre sont dans la région Maritime"],
         [fmt(cantons.filter((c) => fibreM(c) > 0).length), `cantons sur ${fmt(cantons.length)} ont de la fibre`],
@@ -70,7 +71,7 @@ export default function RecoSynthese({ data }) {
   return (
     <Panel
       title="Quatre priorités"
-      aide={<><b>De quoi il s'agit</b>Une recommandation par pilier. Les chiffres de droite permettent de la vérifier.<b>Zone blanche</b>Canton sous 50 % de couverture du réseau mobile et d'au moins 10 000 habitants.</>}
+      aide={<><b>De quoi il s'agit</b>Une recommandation par domaine. Les chiffres de droite permettent de la vérifier.<b>{TERMES.zoneBlanche.terme}</b>{TERMES.zoneBlanche.def}</>}
       lecture="Ce sont des recommandations : les chiffres sont vérifiables, les arbitrages se discutent."
     >
       {synthese(data).map((r, i) => (

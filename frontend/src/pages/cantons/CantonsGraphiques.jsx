@@ -3,6 +3,7 @@ import {
 } from "recharts";
 import { Panel, BarList } from "../../components/ui";
 import { fmt, pct, compact } from "../../format";
+import { TERMES } from "../../lexique";
 
 const NIVEAUX = [
   ["Haute", "var(--crit)"],
@@ -28,7 +29,7 @@ function Bulle({ active, payload }) {
     <div className="chart-tip">
       <div className="th">{c.canton} · {c.prefecture}</div>
       <div>Population : <b>{fmt(c.population)}</b></div>
-      <div>Couverture combinée : <b>{pct(c.couverture_combinee_pct)}</b></div>
+      <div>Près d'un service numérique : <b>{pct(c.couverture_combinee_pct)}</b></div>
       <div>Priorité : <b>{c.niveau_priorite}</b></div>
     </div>
   );
@@ -56,16 +57,16 @@ export default function CantonsGraphiques({ cantons, parPrefecture }) {
     <>
       <div className="c8">
         <Panel
-          title="Population et couverture, canton par canton"
+          title="Population et proximité d'un service, canton par canton"
           expandable
-          aide={<><b>De quoi il s'agit</b>Un point par canton. L'axe des populations est logarithmique ; la couleur donne le niveau de priorité.<b>Couverture combinée</b>Part des habitants à portée d'une agence, d'un datacenter ou d'un point mobile money.</>}
-          lecture={<>En bas à droite, <b>beaucoup d'habitants et peu de couverture</b> : c'est là qu'agir en premier.</>}
+          aide={<><b>De quoi il s'agit</b>Un point par canton. L'axe des populations est logarithmique ; la couleur donne le niveau de priorité.<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
+          lecture={<>En bas à droite, <b>beaucoup d'habitants et peu d'habitants près d'un service</b> : c'est là qu'agir en premier.</>}
         >
           <ResponsiveContainer width="100%" height={360}>
             <ScatterChart margin={{ top: 8, right: 12, left: 8, bottom: 18 }}>
               <CartesianGrid stroke="var(--grid)" />
               <XAxis type="number" dataKey="population" name="Population" scale="log" domain={["dataMin", "dataMax"]} ticks={[1000, 3000, 10000, 30000, 100000, 300000]} tickFormatter={(v) => compact(v)} label={{ value: "Habitants (échelle logarithmique)", position: "insideBottom", offset: -12, ...titreAxe }} {...axe} />
-              <YAxis type="number" dataKey="couverture_combinee_pct" name="Couverture combinée" domain={[0, 100]} tickFormatter={(v) => `${v} %`} label={{ value: "Couverture combinée", angle: -90, position: "insideLeft", offset: 0, style: { textAnchor: "middle" }, ...titreAxe }} {...axe} />
+              <YAxis type="number" dataKey="couverture_combinee_pct" name="Près d'un service numérique" domain={[0, 100]} tickFormatter={(v) => `${v} %`} label={{ value: "Habitants près d'un service (%)", angle: -90, position: "insideLeft", offset: 0, style: { textAnchor: "middle" }, ...titreAxe }} {...axe} />
               <ZAxis range={[28, 28]} />
               <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<Bulle />} />
               {NIVEAUX.map(([niveau, color]) => (
@@ -83,9 +84,9 @@ export default function CantonsGraphiques({ cantons, parPrefecture }) {
 
       <div className="c4">
         <Panel
-          title="Le plus d'habitants hors couverture"
+          title="Le plus d'habitants loin d'un service numérique"
           expandable
-          aide={<><b>De quoi il s'agit</b>Les dix cantons qui comptent le plus d'habitants hors couverture combinée.</>}
+          aide={<><b>De quoi il s'agit</b>Les dix cantons qui comptent le plus d'habitants loin d'un service numérique.<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
           lecture={nonCouverts.length > 0 && <><b>{nonCouverts[0].canton}</b> ({nonCouverts[0].prefecture}) arrive en tête.</>}
         >
           <BarList
@@ -97,9 +98,9 @@ export default function CantonsGraphiques({ cantons, parPrefecture }) {
 
       <div className="c6">
         <Panel
-          title="Cantons par niveau de couverture"
+          title="Cantons selon la part d'habitants près d'un service"
           expandable
-          aide={<><b>De quoi il s'agit</b>Nombre de cantons selon la part de leurs habitants en couverture combinée.</>}
+          aide={<><b>De quoi il s'agit</b>Nombre de cantons selon la part de leurs habitants près d'un service numérique.<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
           lecture={<>Les cantons sous 50 % abritent <b>{compact(somme(cantons.filter((c) => c.couverture_combinee_pct < 50), "population"))} habitants</b>.</>}
         >
           <BarList className="large" items={classes} />
@@ -110,7 +111,7 @@ export default function CantonsGraphiques({ cantons, parPrefecture }) {
         <Panel
           title={`Habitants en zone blanche par ${parPrefecture ? "préfecture" : "région"}`}
           expandable
-          aide={<><b>Zone blanche</b>Canton sous 50 % de couverture du réseau mobile et d'au moins 10 000 habitants.</>}
+          aide={<><b>{TERMES.zoneBlanche.terme}</b>{TERMES.zoneBlanche.def}</>}
           lecture={zonesParMaille.length > 0 && <><b>{zonesParMaille[0].nom}</b> en compte le plus d'habitants.</>}
         >
           {zonesParMaille.length > 0

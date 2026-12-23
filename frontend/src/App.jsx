@@ -14,8 +14,9 @@ import Infrastructures from "./pages/Infrastructures";
 import Benchmark from "./pages/Benchmark";
 import Recommandations from "./pages/Recommandations";
 import Methodologie from "./pages/Methodologie";
+import Lexique from "./pages/Lexique";
 
-const SANS_FILTRE = ["recommandations", "benchmark", "methodologie"];
+const SANS_FILTRE = ["recommandations", "benchmark", "methodologie", "lexique"];
 
 export default function App() {
   const initial = typeof window !== "undefined" ? window.location.hash.replace("#", "") : "";
@@ -155,6 +156,7 @@ export default function App() {
         {page === "benchmark" && <Benchmark {...pageProps} />}
         {page === "recommandations" && <Recommandations {...pageProps} />}
         {page === "methodologie" && <Methodologie {...pageProps} />}
+        {page === "lexique" && <Lexique />}
 
         <footer className="footer-note">
           <span>Atlas du numérique — Togo · Défi 1 Économie numérique</span>

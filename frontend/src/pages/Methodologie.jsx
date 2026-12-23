@@ -5,7 +5,7 @@ import { indicateurs } from "./methodologie/indicateurs";
 const SOURCES = [
   ["Géoportail national", "https://geodata.gouv.tg", "cantons, infrastructures et indicateurs officiels, campagne PRISE 2021/2022 (CC BY 4.0)"],
   ["INSEED, RGPH-5", "https://inseed.tg", "population des préfectures, 2022"],
-  ["WorldPop", "https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/", "répartition des habitants à 100 m, 2020"],
+  ["WorldPop", "https://data.worldpop.org/GIS/Population/Global_2000_2020_Constrained/", "répartition des habitants sur une grille de 100 m, 2020"],
   ["OCHA HDX, COD-AB", "https://data.humdata.org/dataset/cod-ab-tgo", "limites des préfectures et des régions"],
   ["Banque mondiale", "https://data.worldbank.org/country/togo", "séries 2000–2024 et pays voisins"],
   ["Global Findex", "https://www.worldbank.org/en/publication/globalfindex", "comptes et paiements des adultes, 2024"],
@@ -22,7 +22,7 @@ const FICHIERS = [
 const COUCHES = {
   agents_mobile_money: "points mobile money",
   ecoles_primaires: "écoles primaires",
-  formations_sanitaires: "formations sanitaires",
+  formations_sanitaires: "établissements de santé",
   marches: "marchés",
   distributeurs: "distributeurs de billets",
   banques: "banques",
@@ -33,6 +33,18 @@ const COUCHES = {
 };
 
 const TONS = { Mesure: "info", Estimation: "moyenne", Scénario: "neutre" };
+
+// noms des contrôles et des dates tels qu'ils viennent du calcul, rendus lisibles
+const LIBELLES = {
+  "Σ population cantons = RGPH-5": "Total de la population des cantons = recensement",
+  "Σ catégories MM = total points": "Somme des points par opérateur = total des points mobile money",
+  "Σ agences = total": "Somme des agences par canton = total des agences",
+  "Couverture combinée > 0": "Part des habitants près d'un service numérique supérieure à 0",
+  "Population couverte ≤ population": "Habitants couverts au plus égaux à la population",
+  "PRISE (infrastructures)": "Infrastructures (campagne PRISE)",
+  WDI: "Indicateurs Banque mondiale",
+};
+const libelle = (k) => LIBELLES[k] || k;
 
 export default function Methodologie({ data }) {
   const { summary } = data;
@@ -73,7 +85,7 @@ export default function Methodologie({ data }) {
             <div className="tblwrap">
               <table className="tbl tbl-compact tbl-indicateurs">
                 <thead>
-                  <tr><th>Code</th><th>Indicateur</th><th>Valeur</th><th>Année</th><th>Statut</th><th>Source</th><th>Limite</th></tr>
+                  <tr><th>Code KPI</th><th>Indicateur</th><th>Valeur</th><th>Année</th><th>Statut</th><th>Source</th><th>Limite</th></tr>
                 </thead>
                 <tbody>
                   {indicateurs(data).map(([code, nom, valeur, annee, statut, source, limite]) => (
@@ -113,7 +125,7 @@ export default function Methodologie({ data }) {
                 Ce contrôle mesure l'écart, il n'a pas de seuil d'échec.
               </li>
               <li><b>Rattachement</b> : {fmt(q.Q3.cantons_rattaches)} cantons sur {fmt(q.Q3.total)} sont rattachés à une préfecture.</li>
-              <li><b>Dates</b> : {Object.entries(q.Q4.millesimes).map(([k, v]) => `${k} ${v}`).join(", ")}.</li>
+              <li><b>Dates</b> : {Object.entries(q.Q4.millesimes).map(([k, v]) => `${libelle(k)} ${v}`).join(", ")}.</li>
             </ul>
             <details className="mt3">
               <summary>Voir le détail</summary>
@@ -122,7 +134,7 @@ export default function Methodologie({ data }) {
                   <thead><tr><th>Total vérifié</th><th className="n">Valeur</th><th className="n">Attendu</th></tr></thead>
                   <tbody>
                     {q.Q1.controles.map((c) => (
-                      <tr key={c.nom}><td>{c.nom}</td><td className="n">{c.valeur}</td><td className="n">{c.attendu}</td></tr>
+                      <tr key={c.nom}><td>{libelle(c.nom)}</td><td className="n">{c.valeur}</td><td className="n">{c.attendu}</td></tr>
                     ))}
                   </tbody>
                 </table>

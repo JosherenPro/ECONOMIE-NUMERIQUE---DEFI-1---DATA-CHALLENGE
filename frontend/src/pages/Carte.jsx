@@ -3,15 +3,16 @@ import MapCantons from "../components/MapCantons";
 import { Panel, Pill, StatLine } from "../components/ui";
 import { filterCantons } from "../lib/agg";
 import { fmt, dec, pct, levelClass } from "../format";
+import { TERMES } from "../lexique";
 
 const METRICS = [
-  ["couverture_combinee_pct", "Couverture combinée"],
-  ["couverture_mobile_pct", "Couverture mobile"],
+  ["couverture_combinee_pct", "Près d'un service numérique"],
+  ["couverture_mobile_pct", "Réseau mobile"],
   ["score_priorite", "Score de priorité"],
-  ["indice_acces", "Indice d'accès"],
+  ["indice_acces", "Indice d'accès numérique"],
   ["population", "Population"],
-  ["part_fibre_terrestre_km", "Fibre & cuivre"],
-  ["indice_services_proximite", "Services de proximité"],
+  ["part_fibre_terrestre_km", "Câbles fibre et cuivre"],
+  ["indice_services_proximite", "Poste, électricité, eau"],
 ];
 
 export default function Carte({ data, filters, setFilters }) {
@@ -33,7 +34,7 @@ export default function Carte({ data, filters, setFilters }) {
           <Panel
             title="Carte des cantons"
             expandable
-            aide={<><b>Mode d'emploi</b>Choisissez un indicateur, puis cliquez un canton pour ouvrir sa fiche. Les filtres région et préfecture réduisent la carte.<b>Source</b>Géoportail national.</>}
+            aide={<><b>Mode d'emploi</b>Choisissez un indicateur, puis cliquez un canton pour ouvrir sa fiche. Les filtres région et préfecture réduisent la carte.<b>{TERMES.service.terme}</b>{TERMES.service.def}<b>Source</b>Géoportail national.</>}
             lecture={<><b>{fmt(rows.length)} cantons</b> affichés.</>}
           >
             <div className="flex-between mb3">
@@ -56,9 +57,9 @@ export default function Carte({ data, filters, setFilters }) {
             <div className="chips-inline mt3">
               {[
                 ["agences", `Agences télécom (${fmt(data.summary.national.n_agences)})`],
-                ["services", "Banques, poste, CEET, TdE, marchés…"],
+                ["services", "Banques, poste, électricité, eau, marchés…"],
                 ["mobile_money", `Points mobile money (${fmt(data.summary.national.n_mobile_money)})`],
-                ["sante", `Formations sanitaires (${fmt(data.summary.national.n_sante)})`],
+                ["sante", `Établissements de santé (${fmt(data.summary.national.n_sante)})`],
               ].map(([k, l]) => (
                 <button key={k} className={`chip ${overlays[k] ? "on" : ""}`} aria-pressed={overlays[k]} onClick={() => toggle(k)}>
                   {l}
@@ -72,8 +73,7 @@ export default function Carte({ data, filters, setFilters }) {
             <Panel title="Fiche canton">
               {!detail && (
                 <div className="muted" style={{ fontSize: 13 }}>
-                  Cliquez un canton sur la carte. Une zone blanche est un canton sous 50 % de couverture du réseau
-                  mobile avec au moins 10 000 habitants.
+                  Cliquez un canton sur la carte. {TERMES.zoneBlanche.terme} : {TERMES.zoneBlanche.def.charAt(0).toLowerCase() + TERMES.zoneBlanche.def.slice(1)}
                 </div>
               )}
               {detail && (
@@ -86,26 +86,28 @@ export default function Carte({ data, filters, setFilters }) {
                     <div className="chips-inline mt3">
                       <Pill tone={levelClass(detail.niveau_priorite)}>Priorité {detail.niveau_priorite}</Pill>
                       {detail.zone_blanche && <Pill tone="haute">Zone blanche</Pill>}
-                      {detail.mono_operateur && <Pill tone="moyenne">Mono-opérateur</Pill>}
+                      {detail.mono_operateur && <Pill tone="moyenne">Un seul opérateur</Pill>}
                     </div>
                   </div>
                   <StatLine k="Code canton" v={detail.canton_id} />
                   <StatLine k="Population" v={`${fmt(detail.population)} hab.`} />
                   <StatLine k="Superficie" v={`${fmt(detail.area_km2)} km²`} />
                   <StatLine k="Densité" v={`${fmt(detail.densite_hab_km2)} hab./km²`} />
-                  <StatLine k="Couverture mobile" v={pct(detail.couverture_mobile_pct)} />
-                  <StatLine k="Couverture combinée" v={pct(detail.couverture_combinee_pct)} />
-                  <StatLine k="Population non couverte" v={fmt(detail.population_non_couverte)} />
+                  <StatLine k="Couverture du réseau mobile" v={pct(detail.couverture_mobile_pct)} />
+                  <StatLine k="Près d'un service numérique" v={pct(detail.couverture_combinee_pct)} />
+                  <StatLine k="Habitants loin d'un service numérique" v={fmt(detail.population_non_couverte)} />
                   <StatLine k="Points mobile money" v={fmt(detail.n_mobile_money)} />
-                  <StatLine k="dont Togocom / Moov / multi" v={`${fmt(detail.n_mm_togocom)} / ${fmt(detail.n_mm_moov)} / ${fmt(detail.n_mm_multi)}`} />
+                  <StatLine k="dont Togocom seul" v={fmt(detail.n_mm_togocom)} />
+                  <StatLine k="dont Moov seul" v={fmt(detail.n_mm_moov)} />
+                  <StatLine k="dont Togocom et Moov" v={fmt(detail.n_mm_multi)} />
                   <StatLine k="Agences télécom" v={fmt(detail.n_agences)} />
                   <StatLine k="Écoles primaires" v={fmt(detail.n_ecoles)} />
-                  <StatLine k="Formations sanitaires" v={fmt(detail.n_sante)} />
-                  <StatLine k="Fibre + cuivre" v={`${dec(detail.part_fibre_terrestre_km, 1)} km`} />
-                  <StatLine k="Indice d'accès" v={dec(detail.indice_acces, 1)} />
+                  <StatLine k="Établissements de santé" v={fmt(detail.n_sante)} />
+                  <StatLine k="Câbles fibre et cuivre" v={`${dec(detail.part_fibre_terrestre_km, 1)} km`} />
+                  <StatLine k="Indice d'accès numérique" v={dec(detail.indice_acces, 1)} />
                   <StatLine k="Score de priorité" v={dec(detail.score_priorite, 1)} />
                   <StatLine k="Points mobile money à ajouter" v={fmt(detail.missing_agents)} />
-                  <StatLine k="Distance route" v={`${dec(detail.distance_route_km, 2)} km`} />
+                  <StatLine k="Distance à la route" v={`${dec(detail.distance_route_km, 2)} km`} />
                 </>
               )}
             </Panel>

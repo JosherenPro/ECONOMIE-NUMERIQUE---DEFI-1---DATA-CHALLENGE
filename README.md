@@ -52,16 +52,17 @@ cd build/site && vercel deploy --prod
 
 | Page | Contenu |
 |---|---|
-| Vue d'ensemble | Population hors couverture, 4 indicateurs, carte, un graphique par thème (régions, opérateurs, distance aux services financiers, trajectoire 2030) |
+| Vue d'ensemble | Population hors couverture, 4 indicateurs, carte, proximité d'un service par région, distance aux services financiers, trajectoire 2030 |
 | Carte interactive | 396 cantons, métriques commutables, couches agences / services / mobile money / santé, fiche canton |
-| Régions | Couverture mobile et combinée, tableau comparatif des 5 régions |
+| Régions | Couverture mobile et habitants près d'un service numérique, tableau comparatif des 5 régions |
 | Préfectures | Tableau triable des 39 préfectures, préfectures prioritaires |
 | Cantons & zones blanches | Onglet Graphiques (population et couverture, habitants hors couverture, niveaux de couverture, zones blanches) ; onglet Tableau (classement, filtres, équipements des zones blanches, export CSV) |
 | Opérateurs & mobile money | Catégories d'opérateurs, cantons à un seul opérateur, courbe de Lorenz, agences |
-| Infrastructures & proximité | Fibre et cuivre, écoles, électricité, services financiers, santé, proximité |
-| Benchmark régional | Comparaison WDI 6 pays, séries Togo, Findex 2024 et écarts de genre |
-| Recommandations | Quatre priorités, tableau des actions (export CSV), courbe d'optimisation, scénarios 2030 |
+| Infrastructures & proximité | Câbles fibre et cuivre, écoles, poste, électricité, eau, services financiers, santé, indice des services publics |
+| Comparaison avec les voisins | Données Banque mondiale sur 6 pays, évolution au Togo, Findex 2024 et écarts entre femmes, hommes et zones rurales |
+| Recommandations | Quatre priorités, liste des actions (export CSV), meilleurs emplacements de nouveaux points, scénarios 2030 |
 | Méthodologie & qualité | Sources, téléchargements, indicateurs F01–F40, limites, contrôles Q1–Q4 |
+| Lexique | Définitions des termes, sigles et indices, avec recherche |
 
 ## API
 

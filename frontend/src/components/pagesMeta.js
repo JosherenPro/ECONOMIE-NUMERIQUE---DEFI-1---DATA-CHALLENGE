@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Map as MapIcon, Layers, Building2, MapPin, Smartphone,
-  RadioTower, BarChart3, Target, BookOpen,
+  RadioTower, BarChart3, Target, BookOpen, BookA,
 } from "lucide-react";
 
 export const PAGES = {
@@ -49,13 +49,13 @@ export const PAGES = {
   infrastructures: {
     eyebrow: "Marché & services",
     title: "Infrastructures & proximité",
-    sub: "Qu'y a-t-il près des habitants : fibre, écoles, électricité, services financiers, santé ?",
+    sub: "Qu'y a-t-il près des habitants : fibre, écoles, poste, électricité, eau, services financiers, santé ?",
     group: "Marché & services",
     icon: RadioTower,
   },
   benchmark: {
     eyebrow: "Marché & services",
-    title: "Benchmark régional",
+    title: "Comparaison avec les voisins",
     sub: "Où se situe le Togo face au Bénin, au Burkina Faso, à la Côte d'Ivoire, au Ghana et au Sénégal ?",
     group: "Marché & services",
     icon: BarChart3,
@@ -74,11 +74,18 @@ export const PAGES = {
     group: "Décision",
     icon: BookOpen,
   },
+  lexique: {
+    eyebrow: "Décision",
+    title: "Lexique",
+    sub: "Que veulent dire les termes, les sigles et les indices utilisés dans ce tableau de bord ?",
+    group: "Décision",
+    icon: BookA,
+  },
 };
 
 export const NAV = [
   ["Synthèse", ["overview"]],
   ["Territoires", ["carte", "regions", "prefectures", "cantons"]],
   ["Marché & services", ["operateurs", "infrastructures", "benchmark"]],
-  ["Décision", ["recommandations", "methodologie"]],
+  ["Décision", ["recommandations", "methodologie", "lexique"]],
 ];

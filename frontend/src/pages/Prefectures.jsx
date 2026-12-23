@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Panel, Kpi, Pill } from "../components/ui";
 import { fmt, dec, pct, compact, levelClass } from "../format";
+import { TERMES } from "../lexique";
 import PrefecturesGraphiques from "./prefectures/PrefecturesGraphiques";
 
 const ONGLETS = [
@@ -13,14 +14,14 @@ const COLS = [
   ["region", "Région", "text"],
   ["population", "Population", "num"],
   ["n_cantons", "Cantons", "num"],
-  ["couverture_combinee_pct", "Couv. combinée", "num"],
-  ["couverture_mobile_ponderee_pct", "Couv. mobile", "num"],
+  ["couverture_combinee_pct", "Près d'un service (%)", "num"],
+  ["couverture_mobile_ponderee_pct", "Réseau mobile (%)", "num"],
   ["n_agences", "Agences", "num"],
-  ["n_mobile_money", "Points MM", "num"],
-  ["habitants_par_mm", "Hab. / MM", "num"],
+  ["n_mobile_money", "Points mobile money", "num"],
+  ["habitants_par_mm", "Habitants par point", "num"],
   ["n_zones_blanches", "Zones blanches", "num"],
-  ["score_priorite", "Score priorité", "num"],
-  ["niveau_priorite", "Niveau", "text"],
+  ["score_priorite", "Score de priorité", "num"],
+  ["niveau_priorite", "Niveau de priorité", "text"],
 ];
 
 export default function Prefectures({ data, filters, setFilters }) {
@@ -71,7 +72,7 @@ export default function Prefectures({ data, filters, setFilters }) {
     <div className="page is-active">
       <div className="grid">
         <div className="c3"><Kpi label="Préfectures affichées" value={fmt(onglet === "tableau" ? rows.length : perimetre.length)} unit="sur 39" note={`${fmt(filteredCantons.length)} cantons`} /></div>
-        <div className="c3"><Kpi label="Couverture combinée" value={pct(coverage)} note="Estimation, pondérée par la population" /></div>
+        <div className="c3"><Kpi label="Près d'un service numérique" value={pct(coverage)} note="Estimation, pondérée par la population" /></div>
         <div className="c3"><Kpi label="Préfectures en priorité haute" value={fmt(data.summary.prefectures.filter((p) => p.niveau_priorite === "Haute" && (!filters.region || p.region === filters.region)).length)} unit="préf." note="Tiers supérieur des scores de priorité" /></div>
         <div className="c3"><Kpi label="Zones blanches" value={fmt(zonesBlanches.length)} unit="cantons" note={`${compact(zonesBlanches.reduce((s, c) => s + c.population, 0))} habitants`} /></div>
 
@@ -88,7 +89,7 @@ export default function Prefectures({ data, filters, setFilters }) {
         {onglet === "tableau" && <div className="c12">
           <Panel
             title="Tableau des préfectures"
-            aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier, une ligne pour appliquer la préfecture aux autres pages.<b>Source</b>RGPH-5 2022, Géoportail national PRISE 2021/2022.</>}
+            aide={<><b>Mode d'emploi</b>Cliquez un en-tête pour trier, une ligne pour appliquer la préfecture aux autres pages.<b>{TERMES.service.terme}</b>{TERMES.service.def}<b>Source</b>RGPH-5 2022, Géoportail national PRISE 2021/2022.</>}
             right={<input className="search-input" placeholder="Rechercher une préfecture…" value={q} onChange={(e) => setQ(e.target.value)} />}
           >
             <div className="tblwrap table-scroll">

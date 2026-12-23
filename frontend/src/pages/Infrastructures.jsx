@@ -5,12 +5,12 @@ import { InfraF38Tab, InfraF39Tab, InfraF40Tab } from "./infrastructures/InfraSe
 
 const TABS = [
   ["overview", "Vue d'ensemble"],
-  ["F35", "Fibre & cuivre"],
+  ["F35", "Câbles fibre et cuivre"],
   ["F36", "Écoles"],
-  ["F37", "Électricité"],
+  ["F37", "Poste, électricité, eau"],
   ["F38", "Services financiers"],
   ["F39", "Santé"],
-  ["F40", "Proximité"],
+  ["F40", "Indice des services publics"],
 ];
 
 export default function Infrastructures({ data, filters }) {
@@ -35,7 +35,7 @@ export default function Infrastructures({ data, filters }) {
         {tab === "F37" && <InfraF37Tab nl={nl} />}
         {tab === "F38" && <InfraF38Tab nl={nl} nat={nat} cantons={data.cantons} />}
         {tab === "F39" && <InfraF39Tab nl={nl} cantons={data.cantons} />}
-        {tab === "F40" && <InfraF40Tab nl={nl} nat={nat} />}
+        {tab === "F40" && <InfraF40Tab nl={nl} nat={nat} cantons={data.cantons} />}
       </div>
     </div>
   );

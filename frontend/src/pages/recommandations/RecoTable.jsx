@@ -7,14 +7,23 @@ const PAGE_SIZE = 15;
 const TYPES = {
   site_mm: "Nouveau point sur un marché",
   cible_mm: "Points à ajouter par préfecture",
-  parite: "Second opérateur",
+  parite: "Ajouter un second opérateur",
   datacenter: "Datacenter",
   donnees: "Publication de données",
   education: "Écoles",
   fibre: "Fibre",
 };
 
-const nomPilier = (p) => p.split("— ").pop();
+const DOMAINES = {
+  "Densification mobile money": "Plus de points mobile money",
+  "Souveraineté numérique": "Datacenters et fibre",
+  "Données & transparence": "Publication des données",
+  "Inclusion éducative": "Écoles connectées",
+};
+const nomPilier = (p) => {
+  const nom = p.split("— ").pop();
+  return DOMAINES[nom] || nom;
+};
 
 function libelle(r, marche) {
   if (r.type === "site_mm") return marche ? `Ouvrir un point mobile money : ${marche}` : "Ouvrir un point mobile money";
@@ -38,7 +47,7 @@ function classer(recos, sites) {
 }
 
 const CSV = [
-  ["rang", "rang"], ["identifiant", "id"], ["pilier", "pilier"], ["type", "type"],
+  ["rang", "rang"], ["identifiant", "id"], ["domaine", "pilier"], ["type", "type"],
   ["territoire", "territoire"], ["prefecture", "prefecture"], ["region", "region"], ["action", "action"],
   ["quantite", "quantite"], ["unite", "unite"], ["habitants_gagnes", "impact_incremental"],
   ["priorite", "priorite"], ["indicateur_source", "source_kpi"], ["justification", "justification"],
@@ -46,7 +55,7 @@ const CSV = [
 
 function exporter(rows) {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [CSV.map(([titre]) => titre), ...rows.map((r) => CSV.map(([, cle]) => cell(r[cle])))];
+  const lines = [CSV.map(([titre]) => titre), ...rows.map((r) => CSV.map(([, cle]) => cell(cle === "pilier" ? nomPilier(r[cle]) : r[cle])))];
   const blob = new Blob(["\ufeff" + lines.map((l) => l.join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -81,11 +90,11 @@ export default function RecoTable({ recos, sites }) {
   return (
     <Panel
       title="Détail des actions"
-      aide={<><b>Mode d'emploi</b>Filtrez par pilier, priorité ou type. Le fichier CSV reprend les lignes filtrées.<b>Habitants gagnés</b>Calculés pour les nouveaux points sur des marchés seulement, sans compter deux fois les mêmes personnes.</>}
-      lecture="Le rang suit le nombre d'habitants gagnés ; la priorité suit le score du canton (ou de la préfecture). Un site mieux classé peut donc avoir une priorité plus faible. Les actions sans gain calculé viennent ensuite."
+      aide={<><b>Mode d'emploi</b>Filtrez par domaine, priorité ou type. Le fichier CSV reprend les lignes filtrées.<b>Nouveaux habitants à 1 km</b>Habitants qui se retrouvent à moins de 1 km d'un point mobile money. Calculés pour les nouveaux points sur des marchés seulement, sans compter deux fois les mêmes personnes.</>}
+      lecture="Le rang suit le nombre de nouveaux habitants à 1 km ; la priorité suit le score du canton (ou de la préfecture). Une action mieux classée peut donc avoir une priorité plus faible. Les actions sans gain calculé viennent ensuite."
       right={
         <>
-          {select("pilier", "Tous les piliers", distinct("pilier").map((p) => [p, nomPilier(p)]))}
+          {select("pilier", "Tous les domaines", distinct("pilier").map((p) => [p, nomPilier(p)]))}
           {select("priorite", "Toutes priorités", ["Haute", "Moyenne", "Faible"].map((p) => [p, p]))}
           {select("type", "Tous les types", distinct("type").map((t) => [t, TYPES[t] || t]))}
           <button type="button" className="tbtn" onClick={() => exporter(rows)} disabled={!rows.length}>Exporter en CSV</button>
@@ -95,7 +104,7 @@ export default function RecoTable({ recos, sites }) {
       <div className="tblwrap">
         <table className="tbl tbl-compact">
           <thead>
-            <tr><th className="n">Rang</th><th>Territoire</th><th>Action</th><th className="n">Habitants gagnés</th><th>Priorité</th></tr>
+            <tr><th className="n">Rang</th><th>Territoire</th><th>Action</th><th className="n">Nouveaux habitants à 1 km</th><th>Priorité</th></tr>
           </thead>
           <tbody>
             {rows.slice(courante * PAGE_SIZE, (courante + 1) * PAGE_SIZE).map((r) => (

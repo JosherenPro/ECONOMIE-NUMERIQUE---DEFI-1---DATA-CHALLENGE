@@ -7,7 +7,7 @@ import { coverageColor, priorityColor, fmt, dec, pct } from "../format";
 
 const BASE = {
   couverture_combinee_pct: {
-    label: "Couverture combinée",
+    label: "Près d'un service numérique",
     color: (v) => coverageColor(v),
     fmt: (v) => pct(v),
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
@@ -15,7 +15,7 @@ const BASE = {
     max: 100,
   },
   couverture_mobile_pct: {
-    label: "Couverture mobile officielle",
+    label: "Couverture du réseau mobile",
     color: (v) => coverageColor(v),
     fmt: (v) => pct(v),
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
@@ -31,7 +31,7 @@ const BASE = {
     max: 60,
   },
   indice_acces: {
-    label: "Indice d'accès",
+    label: "Indice d'accès numérique",
     color: (v) => coverageColor(v),
     fmt: (v) => dec(v, 0),
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
@@ -47,7 +47,7 @@ const BASE = {
     max: 400000,
   },
   part_fibre_terrestre_km: {
-    label: "Réseau filaire total (fibre + cuivre, km)",
+    label: "Longueur de câbles fibre et cuivre (km)",
     color: (v) => coverageColor(Math.min(100, Math.sqrt((Number(v) || 0) / 700) * 100)),
     fmt: (v) => `${dec(v, 1)} km`,
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
@@ -55,7 +55,7 @@ const BASE = {
     max: 700,
   },
   indice_services_proximite: {
-    label: "Indice services de proximité",
+    label: "Indice des services publics",
     color: (v) => coverageColor(v),
     fmt: (v) => dec(v, 0),
     ramp: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
@@ -242,8 +242,8 @@ export default function MapCantons({
               <div className="dot-line">
                 <i style={{ background: "#1baf7a" }} />{" "}
                 {Array.isArray(overlays.services)
-                  ? "Agences Poste, CEET et TdE"
-                  : "Services (banques, poste, CEET, TdE…)"}
+                  ? "Bureaux : poste, électricité (CEET), eau (TdE)"
+                  : "Services (banques, poste, électricité, eau…)"}
               </div>
             )}
             {overlays.mobile_money && (
@@ -253,7 +253,7 @@ export default function MapCantons({
             )}
             {overlays.sante && (
               <div className="dot-line">
-                <i style={{ background: "#eb6834" }} /> Formations sanitaires
+                <i style={{ background: "#eb6834" }} /> Établissements de santé
               </div>
             )}
           </div>
@@ -263,6 +263,8 @@ export default function MapCantons({
   );
 }
 
+const OPERATEURS = { Nsp: "Opérateur non précisé", "Moov, Togocom": "Togocom et Moov" };
+
 function PointsLayer({ data, radius, color, types = null }) {
   const raw = data.features || [];
   const feats = types ? raw.filter((f) => types.includes(f.properties?.type)) : raw;
@@ -271,7 +273,7 @@ function PointsLayer({ data, radius, color, types = null }) {
       {feats.map((f, i) => {
         const [lon, lat] = f.geometry.coordinates;
         const p = f.properties || {};
-        const tip = p.etab_nom || p.nom_fs || p.marche_nom || p.type || p.operateur || "Point";
+        const tip = p.etab_nom || p.nom_fs || p.marche_nom || p.type || OPERATEURS[p.operateur] || p.operateur || "Point";
         return (
           <CircleMarker
             key={i}

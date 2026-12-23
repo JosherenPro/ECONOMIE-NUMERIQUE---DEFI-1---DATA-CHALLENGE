@@ -7,10 +7,10 @@ import OverviewHero from "./overview/OverviewHero";
 import OverviewCharts from "./overview/OverviewCharts";
 
 const METRIQUES = [
-  ["couverture_combinee_pct", "Combinée"],
-  ["couverture_mobile_pct", "Mobile"],
-  ["score_priorite", "Priorité"],
-  ["indice_acces", "Accès"],
+  ["couverture_combinee_pct", "Près d'un service"],
+  ["couverture_mobile_pct", "Réseau mobile"],
+  ["score_priorite", "Score de priorité"],
+  ["indice_acces", "Indice d'accès numérique"],
 ];
 
 export default function Overview({ data, filters, navigate }) {
@@ -29,7 +29,7 @@ export default function Overview({ data, filters, navigate }) {
 
         <div className="ov-carte">
           <Panel
-            title="Couverture par canton"
+            title="Carte par canton"
             expandable
             aide={<><b>De quoi il s'agit</b>Chaque canton est coloré selon l'indicateur choisi. Cliquez un canton pour lire ses chiffres.<b>Source</b>Géoportail national, campagne PRISE 2021/2022.</>}
             lecture={<><b>{fmt(agg.cantons_sans_mm)} cantons</b> de ce périmètre n'ont aucun point mobile money.</>}
@@ -49,8 +49,8 @@ export default function Overview({ data, filters, navigate }) {
             />
             {detail && (
               <div className="note-fig">
-                <b>{detail.canton}</b> ({detail.prefecture}) : {fmt(detail.population)} hab., couverture combinée{" "}
-                {pct(detail.couverture_combinee_pct)}, {fmt(detail.n_mobile_money)} points mobile money.
+                <b>{detail.canton}</b> ({detail.prefecture}) : {fmt(detail.population)} hab.,{" "}
+                {pct(detail.couverture_combinee_pct)} près d'un service numérique, {fmt(detail.n_mobile_money)} points mobile money.
               </div>
             )}
           </Panel>

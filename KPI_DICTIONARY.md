@@ -8,6 +8,8 @@
 > - **Colonnes** : noms exacts des colonnes de `indicators.json` (A) et de `analysis_cache.json` / `infrastructures.parquet` (B) ; les colonnes **nouvelles** du pipeline fusionné sont marquées *(nouvelle)*.
 >
 > **Documents liés** : `KPI_FUSION.md` (choix et traçabilité A/B) · `../KPI_DASHBOARDS.md` (fiches détaillées des 67 KPI de A et des 52 KPI de B, anomalies §5.2 et §5.3).
+>
+> **Noms affichés à l'écran** : le dashboard emploie des noms plus courants que ce dictionnaire, définis dans sa page **Lexique**. Par exemple, « couverture combinée » (`couverture_combinee_pct`) s'affiche **« Près d'un service numérique »**, « déficit d'agents » **« Points à ajouter »** et « indice de proximité » **« Indice des services publics »**.
 
 ---
 

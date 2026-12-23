@@ -202,7 +202,8 @@ export default function TableauDeBord({ data, filters }) {
       <Panel
         className="up-g1"
         title={`Habitants avec et sans réseau mobile par ${nomMaille}`}
-        aide={<><Definition terme={TERMES.reseau} /><Definition terme={TERMES.sansReseau} /></>}
+        aide={<><Definition terme={TERMES.reseau} /><Definition terme={TERMES.sansReseau} />
+          <b>Sans réseau, donnée douteuse</b>Habitants des cantons où la source indique 0 % de couverture. Ce zéro peut être réel ou venir d'une case non remplie. {fmt(aZero.filter((c) => c.n_mobile_money > 0).length)} de ces {fmt(aZero.length)} cantons ont pourtant des points mobile money : à vérifier sur le terrain.</>}
         lecture={(parPart.length > 1 && parPart[0].part - parPart[1].part >= 0.1 || tronque) && <>
           {parPart.length > 1 && parPart[0].part - parPart[1].part >= 0.1 && <><b>{parPart[0].nom}</b> est le territoire le plus touché  : {pct(parPart[0].part)} des habitants sans réseau{parPart[0].zero > 0 && (parPart[0].partHorsZero === null ? ", mais tous ses cantons sont à 0 % : à vérifier" : `, ou ${pct(parPart[0].partHorsZero)} sans compter les cantons à 0 %`)}. </>}{tronque}
         </>}
@@ -210,7 +211,7 @@ export default function TableauDeBord({ data, filters }) {
         <div className="legend">
           <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Avec réseau</span>
           <span className="lg"><span className="key" style={{ background: "var(--s2)" }} />Sans réseau</span>
-          <span className="lg"><span className="key" style={{ background: SANS_CLAIR }} />À vérifier (cantons à 0 %)</span>
+          <span className="lg"><span className="key" style={{ background: SANS_CLAIR }} />Sans réseau, donnée douteuse</span>
         </div>
         <div className="up-graphe">
           <ResponsiveContainer width="100%" height="100%">
@@ -221,7 +222,7 @@ export default function TableauDeBord({ data, filters }) {
               <Tooltip content={<ChartTip formatter={(v) => `${fmt(v)} hab.`} />} />
               <Bar isAnimationActive={false} dataKey="couverts" name="Avec réseau" stackId="a" fill="var(--s1)" maxBarSize={26} />
               <Bar isAnimationActive={false} dataKey="sans" name="Sans réseau" stackId="a" fill="var(--s2)" maxBarSize={26} />
-              <Bar isAnimationActive={false} dataKey="zero" name="À vérifier (cantons à 0 %)" stackId="a" fill={SANS_CLAIR} maxBarSize={26}>
+              <Bar isAnimationActive={false} dataKey="zero" name="Sans réseau, donnée douteuse" stackId="a" fill={SANS_CLAIR} maxBarSize={26}>
                 <LabelList dataKey="part" position="right" formatter={(v) => pct(v).replace(" ", "\u00a0")} style={{ fontSize: 11, fill: "var(--ink)" }} />
               </Bar>
             </BarChart>

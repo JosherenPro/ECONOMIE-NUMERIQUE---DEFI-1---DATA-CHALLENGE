@@ -65,3 +65,10 @@ assert "Mô" in {a["prefecture"] for a in q2["alertes"]} and q2["statut"] == "AL
 assert cache["quality"]["Q1"]["statut"] == "OK"
 
 print(f"OK : {len(cantons)} cantons, {len(zb)} zones blanches, {len(recos)} recommandations")
+
+# ratio sans dénominateur : absent, jamais 0
+import csv
+with open(DONNEES / "table_canton.csv", encoding="utf-8-sig") as f:
+    for ligne in csv.DictReader(f):
+        for cle in ("habitants_par_mm", "habitants_par_microfinance", "habitants_par_assurance"):
+            assert ligne[cle] == "" or float(ligne[cle]) > 0, (ligne["canton"], cle)

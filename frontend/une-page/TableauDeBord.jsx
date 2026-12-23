@@ -74,7 +74,7 @@ function Fiche({ canton: c, agg, territoire, fermer, children }) {
   const v = c || agg;
   const lignes = [
     ["Population", fmt(v.population)],
-    ["Réseau mobile", pct(c ? c.couverture_mobile_pct : agg.couverture_mobile)],
+    ["Réseau mobile", c?.couverture_mobile_pct === 0 ? "0 % (à vérifier)" : pct(c ? c.couverture_mobile_pct : agg.couverture_mobile)],
     c ? ["Score de priorité", dec(c.score_priorite, 1)] : ["Cantons", fmt(agg.n)],
     ["Mobile money", fmt(c ? c.n_mobile_money : agg.n_mm)],
     ["Agences télécom", fmt(v.n_agences)],

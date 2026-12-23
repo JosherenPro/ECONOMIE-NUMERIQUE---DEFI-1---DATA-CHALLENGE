@@ -119,6 +119,9 @@ def run():
     c["mm_1km_pct_officiel"] = c["mobile_money_1km"]
     c["togocom_5km_pct"] = c["togocom_5km"]
     c["habitants_par_mm_officiel"] = c["habitants_par_mm"].replace(0, np.nan)
+    # ratio sans dénominateur (aucune microfinance, aucune assurance) : case vide, pas 0
+    for col in ["habitants_par_microfinance", "habitants_par_assurance"]:
+        c[col] = c[col].replace(0, np.nan)
     c["postes_indic"] = c["postes"]
     c["marches_indic"] = c["marches"]
     c["habitants_pres_marche"] = c["habitants_marche_5km"]

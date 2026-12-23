@@ -1,5 +1,6 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { Panel, ChartTip, BarList } from "../../components/ui";
+import { aggCantons, uniq } from "../../lib/agg";
 import PopulationCouverture from "./CouvertureCharts";
 import { fmt, dec, pct, compact } from "../../format";
 import { TERMES } from "../../lexique";
@@ -10,17 +11,12 @@ const SCENARIOS = [
   ["ambitieux", "Ambitieux", "var(--s3)"],
 ];
 
-const somme = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
-
 export default function OverviewCharts({ summary, rows, filters, navigate }) {
-  const maille = filters.region ? "prefecture" : "region";
-  const eloignes = [...new Set(rows.map((r) => r[maille]))]
-    .map((nom) => {
-      const sub = rows.filter((r) => r[maille] === nom);
-      return { label: nom, value: (somme(sub, "habitants_gt10km_financier") / Math.max(1, somme(sub, "population"))) * 100 };
-    })
+  const maille = filters.region || filters.prefecture ? "prefecture" : "region";
+  const eloignes = uniq(rows.map((r) => r[maille]))
+    .map((nom) => ({ label: nom, value: aggCantons(rows.filter((r) => r[maille] === nom)).part_gt10km_financier }))
     .sort((a, b) => b.value - a.value);
-  const loin = somme(rows, "habitants_gt10km_financier");
+  const agg = aggCantons(rows);
 
   const horizon = Object.fromEntries(summary.scenarios.map((s) => [s.nom, s.population_2030]));
   const scenarios = SCENARIOS.map(([key, nom, couleur]) => {
@@ -45,10 +41,10 @@ export default function OverviewCharts({ summary, rows, filters, navigate }) {
           title="Habitants loin d'un service financier"
           expandable
           right={voir("infrastructures")}
-          aide={<><b>De quoi il s'agit</b>Part des habitants à plus de 10 km d'un service financier, par {filters.region ? "préfecture" : "région"}.<b>{TERMES.servicesFinanciers.terme}</b>{TERMES.servicesFinanciers.def}<b>Source</b>Indicateurs cantonaux du Géoportail.</>}
-          lecture={<><b>{compact(loin)} habitants</b>, soit {pct((loin / Math.max(1, somme(rows, "population"))) * 100)} de la population, vivent à plus de 10 km d'un service financier.</>}
+          aide={<><b>De quoi il s'agit</b>Part des habitants à plus de 10 km d'un service financier, par {maille === "region" ? "région" : "préfecture"}. Les parts officielles sont ramenées au recensement et limitées à 100 %.<b>{TERMES.servicesFinanciers.terme}</b>{TERMES.servicesFinanciers.def}<b>Source</b>Indicateurs cantonaux du Géoportail.</>}
+          lecture={<><b>{compact(agg.habitants_gt10km_financier)} habitants</b>, soit {pct(agg.part_gt10km_financier)} de la population, vivent à plus de 10 km d'un service financier.</>}
         >
-          <BarList className="large" color="var(--s2)" items={eloignes} format={(v) => pct(v)} />
+          <BarList className="large" color="var(--s2)" max={100} items={eloignes} format={(v) => pct(v)} />
         </Panel>
       </div>
 

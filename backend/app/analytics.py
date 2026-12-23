@@ -89,6 +89,43 @@ def load_benchmark():
     }
 
 
+def score_priorite(df, poids):
+    """F26 : somme pondérée des termes, chacun rapporté à son maximum (0 à 100)."""
+    return pd.DataFrame({
+        cle: 100 * poids[cle] * df[col] / (df[col].max() or 1)
+        for cle, (col, _, _) in config.SCORE_TERMES.items()
+    })
+
+
+def solidite_score(df):
+    """Part réelle de chaque terme dans le score moyen, et effet d'autres jeux de poids."""
+    poids = {cle: p for cle, (_, _, p) in config.SCORE_TERMES.items()}
+    parts = score_priorite(df, poids)
+    retenu = parts.sum(axis=1)
+    top20 = set(retenu.nlargest(20).index)
+    sensibilite = []
+    for nom, valeurs in config.SCORE_VARIANTES.items():
+        variante = dict(zip(poids, valeurs))
+        autre = score_priorite(df, variante).sum(axis=1)
+        sensibilite.append({
+            "nom": nom, "poids": {cle: round(p * 100) for cle, p in variante.items()},
+            "spearman": round(float(retenu.corr(autre, method="spearman")), 3),
+            "top20_communs": len(top20 & set(autre.nlargest(20).index)),
+        })
+    return {
+        "poids": [{"cle": cle, "libelle": libelle, "poids_pct": round(p * 100),
+                   "contribution_moyenne_pct": round(float(parts[cle].mean() / retenu.mean() * 100), 1)}
+                  for cle, (_, libelle, p) in config.SCORE_TERMES.items()],
+        "sensibilite": sensibilite,
+    }
+
+
+def niveaux(scores):
+    """Trois groupes de taille voisine, avec des seuils propres à la série donnée."""
+    q67, q33 = scores.quantile(0.67), scores.quantile(0.33)
+    return np.where(scores >= q67, "Haute", np.where(scores >= q33, "Moyenne", "Faible"))
+
+
 def cible_agences(prefectures, national):
     """F28 : agences cibles par préfecture (au moins une), à la dotation nationale."""
     habitants_par_agence = national["population"] / national["n_agences"]
@@ -139,6 +176,7 @@ def aggregate(df, by=None):
                 (g["couverture_mobile_pct"] * g["population"]).sum() / pop, 2) if pop else 0.0,
             "couverture_combinee_pct": round(
                 (g["couverture_combinee_pct"] * g["population"]).sum() / pop, 2) if pop else 0.0,
+            "population_sans_reseau": int(g["population_sans_reseau"].sum()),
             "population_non_couverte": int(round(g["population_non_couverte"].sum())),
             "densite_non_couverte": round(g["population_non_couverte"].sum() / area, 1) if area else 0.0,
             "ecart_service_mobile": round(max(0.0, g["ecart_service_mobile"].mean()), 2),

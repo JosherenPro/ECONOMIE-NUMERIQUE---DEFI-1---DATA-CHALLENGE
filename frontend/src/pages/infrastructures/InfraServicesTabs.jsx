@@ -9,7 +9,7 @@ export function InfraF38Tab({ nl, nat, cantons }) {
       <div className="c3"><Kpi label="Banques" value={fmt(nl.F38.n_banques)} unit="agences" note="Recensées par le Géoportail" /></div>
       <div className="c3"><Kpi label="Microfinance" value={fmt(nl.F38.n_microfinance)} unit="implantations" note="Recensées par le Géoportail" /></div>
       <div className="c3"><Kpi label="Distributeurs de billets" value={fmt(nl.F38.n_distributeurs)} unit="appareils" note="Automates bancaires" /></div>
-      <div className="c3"><Kpi label="Habitants à plus de 10 km d'un service financier" value={compact(nl.F38.habitants_gt10km_financier)} unit="hab." note={`Estimation · ${pct(nl.F38.part_habitants_gt10km_financier_pct)} de la population`} /></div>
+      <div className="c3"><Kpi label="Habitants à plus de 10 km d'un service financier" value={compact(nat.habitants_gt10km_financier)} unit="hab." note={`Estimation · ${pct(nat.part_habitants_gt10km_financier_pct)} de la population`} /></div>
       <div className="c6">
         <Panel
           title="Cantons sans microfinance ni assurance"

@@ -1,7 +1,6 @@
 import { Panel, BarList } from "../../components/ui";
-import Donut from "../../components/Donut";
 import { fmt, dec } from "../../format";
-import { TERMES } from "../../lexique";
+import { TERMES, defScore } from "../../lexique";
 
 const NIVEAUX = [
   ["Haute", "var(--crit)"],
@@ -9,7 +8,7 @@ const NIVEAUX = [
   ["Faible", "var(--s3)"],
 ];
 
-export default function PrefecturesGraphiques({ prefectures }) {
+export default function PrefecturesGraphiques({ prefectures, score }) {
   const trier = (cle) =>
     prefectures.filter((p) => Number.isFinite(p[cle]) && p[cle] > 0).sort((a, b) => b[cle] - a[cle]).slice(0, 12);
   const prioritaires = trier("score_priorite");
@@ -26,8 +25,8 @@ export default function PrefecturesGraphiques({ prefectures }) {
         <Panel
           title="Préfectures les plus prioritaires"
           expandable
-          aide={<><b>{TERMES.score.terme}</b>{TERMES.score.def}<b>Pour une préfecture</b>Moyenne des scores de ses cantons.</>}
-          lecture={prioritaires.length > 0 && <><b>{prioritaires[0].prefecture}</b> arrive en tête des préfectures à traiter.</>}
+          aide={<><b>{TERMES.score.terme}</b>{defScore(score)}</>}
+          lecture={prioritaires.length > 1 && <><b>{prioritaires[0].prefecture}</b> arrive en tête des préfectures à traiter.</>}
         >
           <BarList color="var(--crit)" items={prioritaires.map((p) => ({ label: p.prefecture, value: p.score_priorite }))} format={(v) => dec(v, 1)} />
         </Panel>
@@ -50,7 +49,7 @@ export default function PrefecturesGraphiques({ prefectures }) {
           expandable
           aide={<><b>De quoi il s'agit</b>Nombre de préfectures dans chaque niveau de priorité.</>}
         >
-          <Donut items={niveaux} />
+          <BarList items={niveaux} />
         </Panel>
       </div>
     </>

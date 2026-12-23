@@ -3,12 +3,13 @@
 
 Rejouable : chaque fichier est mis en cache dans backend/data/raw et n'est
 retéléchargé que s'il manque (option --force pour tout reprendre).
+Les fichiers non téléchargeables sont suivis par git dans backend/data/reference.
+Un échec est listé à la fin et donne un code de sortie non nul.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 import time
 import urllib.parse
@@ -21,9 +22,8 @@ GEO = RAW / "geodata"
 IND = RAW / "indicators"
 POP = RAW / "population"
 WB = RAW / "worldbank"
-REF = RAW / "reference"
-GEOJSON = RAW / "geojson"
-for d in (GEO, IND, POP, WB, REF, GEOJSON):
+REF = ROOT / "data" / "reference"
+for d in (GEO, IND, POP, WB):
     d.mkdir(parents=True, exist_ok=True)
 
 API = "https://api.geodata.gouv.tg"
@@ -127,8 +127,8 @@ def download_layer(name: str, uuid: str, force: bool) -> int:
         "couche": uuid, "niveau_hierarchic": "PAYS",
         "niveau_hierarchic_id": "A", "sortie": "JSON",
     })
+    n = len(fc["features"])  # une réponse d'erreur n'a pas ce champ : ne pas la mettre en cache
     out.write_text(json.dumps(fc, ensure_ascii=False), encoding="utf-8")
-    n = len(fc.get("features", []))
     print(f"  couche {name:26s} {n:6d} entités")
     return n
 
@@ -137,36 +137,44 @@ def download_indicator(name: str, ind_id: str, force: bool) -> int:
     out = IND / f"{name}.json"
     if out.exists() and not force:
         data = json.loads(out.read_text(encoding="utf-8"))
-        return len(json.loads(data.get("geojson", "{}")).get("features", []))
+        return len(json.loads(data.get("geojson") or "{}").get("features", []))
     url = f"{API}/app/1/get_indicateur_calcules_sur_couche?indicateur_id={ind_id}"
     data = http_json(url)
+    n = len(json.loads(data["geojson"] or "{}").get("features", []))
     out.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    n = len(json.loads(data.get("geojson") or "{}").get("features", []))
     print(f"  indicateur {name:32s} {n:4d} cantons  min={data.get('min_value')} max={data.get('max_value')}")
     return n
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
     force = args.force
     manifest: dict = {"layers": {}, "indicators": {}, "sources": {}}
+    echecs: list[str] = []
+
+    def echec(nom: str, e: Exception) -> None:
+        echecs.append(nom)
+        print(f"  ERR {nom}: {e!r}")
 
     print("1/7 Couches Géoportail")
     for name, uuid in LAYERS.items():
         try:
             manifest["layers"][name] = download_layer(name, uuid, force)
         except Exception as e:  # noqa: BLE001
-            print(f"  ERR couche {name}: {e}")
+            echec(f"couche {name}", e)
         time.sleep(0.2)
 
     print("2/7 Subdivisions administratives")
     sub = GEO / "subdivisions.json"
-    if not sub.exists() or force:
-        data = http_json(f"{API}/app/regions/geos/")
-        sub.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    print(f"  subdivisions.json {sub.stat().st_size / 1e6:.1f} Mo")
+    try:
+        if not sub.exists() or force:
+            data = http_json(f"{API}/app/regions/geos/")
+            sub.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        print(f"  subdivisions.json {sub.stat().st_size / 1e6:.1f} Mo")
+    except Exception as e:  # noqa: BLE001
+        echec("subdivisions", e)
 
     print("3/7 Indicateurs cantonaux officiels")
     for name, ind_id in INDICATORS.items():
@@ -174,22 +182,28 @@ def main() -> None:
             manifest["indicators"][name] = download_indicator(name, ind_id, force)
         except Exception as e:  # noqa: BLE001
             manifest["indicators"][name] = 0
-            print(f"  ERR indicateur {name}: {e}")
+            echec(f"indicateur {name}", e)
         time.sleep(0.15)
 
     print("4/7 Catalogue open data")
     cfg = GEO / "open_data_config.json"
-    if not cfg.exists() or force:
-        data = http_json(f"{API}/app/get_open_data_config")
-        cfg.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    try:
+        if not cfg.exists() or force:
+            data = http_json(f"{API}/app/get_open_data_config")
+            cfg.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        echec("catalogue", e)
 
     print("5/7 WorldPop 2020")
     tif = POP / "tgo_ppp_2020_UNadj_constrained.tif"
-    if not tif.exists() or force:
-        req = urllib.request.Request(WORLDPOP_URL, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            tif.write_bytes(r.read())
-    print(f"  WorldPop {tif.stat().st_size / 1e6:.1f} Mo")
+    try:
+        if not tif.exists() or force:
+            req = urllib.request.Request(WORLDPOP_URL, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                tif.write_bytes(r.read())
+        print(f"  WorldPop {tif.stat().st_size / 1e6:.1f} Mo")
+    except Exception as e:  # noqa: BLE001
+        echec("WorldPop", e)
 
     print("6/7 Banque mondiale / Findex")
     for code in WB_INDICATORS:
@@ -201,22 +215,25 @@ def main() -> None:
         try:
             out.write_text(json.dumps(http_json(url), ensure_ascii=False), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
-            print(f"  ERR WB {code}: {e}")
+            echec(f"Banque mondiale {code}", e)
         time.sleep(0.2)
 
-    print("7/7 Référentiels locaux (RGPH-5, OCHA)")
-    src_ref = ROOT.parent / "projets" / "Atlasdunumerique" / "backend" / "data" / "reference"
-    for fname in ("prefectures_population_rgph5_2022.csv",
-                  "togo_admin1_boundaries.geojson",
-                  "togo_admin2_boundaries.geojson"):
-        dst = REF / fname
-        if src_ref.exists() and (not dst.exists() or force):
-            shutil.copy2(src_ref / fname, dst)
-        print(f"  {fname}: {'ok' if dst.exists() else 'MANQUANT'}")
+    print("7/7 Fichiers de référence suivis par git")
+    for fname in ("prefectures_population_rgph5_2022.csv", "togo_admin1_boundaries.geojson",
+                  "togo_admin2_boundaries.geojson", "cantons_projetA.geojson",
+                  "indicators_projetA.json"):
+        if (REF / fname).exists():
+            print(f"  {fname}: ok")
+        else:
+            echec(f"référence {fname}", FileNotFoundError(REF / fname))
 
     (RAW / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    if echecs:
+        print(f"ÉCHEC : {len(echecs)} élément(s) manquant(s) : {', '.join(echecs)}", file=sys.stderr)
+        return 1
     print("Terminé. Manifeste :", RAW / "manifest.json")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

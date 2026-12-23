@@ -33,7 +33,10 @@ export function aggCantons(rows) {
     ? rows.reduce((s, r) => s + (Number(r.couverture_mobile_pct) || 0) * (Number(r.population) || 0), 0) / pop
     : 0;
   const sum = (k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const popDe = (liste) => liste.reduce((s, r) => s + (Number(r.population) || 0), 0);
   const zb = rows.filter((r) => r.zone_blanche);
+  const aVerifier = rows.filter((r) => r.zone_blanche_a_verifier);
+  const petits = rows.filter((r) => r.petit_canton_peu_couvert);
   const nNonCouverte = rows.reduce((s, r) => s + (Number(r.population_non_couverte) || 0), 0);
   const { gini, top10 } = giniAndTop10(rows.map((r) => r.n_mobile_money));
   return {
@@ -52,7 +55,13 @@ export function aggCantons(rows) {
     n_marches: sum("n_marches"),
     population_non_couverte: nNonCouverte,
     zones_blanches: zb.length,
-    pop_zones_blanches: zb.reduce((s, r) => s + (Number(r.population) || 0), 0),
+    pop_zones_blanches: popDe(zb),
+    population_sans_reseau: sum("population_sans_reseau"),
+    zones_blanches_a_verifier_n: aVerifier.length,
+    zones_blanches_a_verifier_pop: popDe(aVerifier),
+    petits_cantons_peu_couverts_n: petits.length,
+    petits_cantons_peu_couverts_pop: popDe(petits),
+    cantons_gt10km_plafonnes_n: rows.filter((r) => r.gt10km_financier_plafonne).length,
     cantons_sans_agence: rows.filter((r) => !r.n_agences).length,
     cantons_sans_mm: rows.filter((r) => !r.n_mobile_money).length,
     cantons_fibre: rows.filter((r) => (Number(r.fibre_enterree_m) || 0) + (Number(r.fibre_aerien_m) || 0) > 0).length,
@@ -63,11 +72,20 @@ export function aggCantons(rows) {
     agences_pour_100k: pop ? (sum("n_agences") * 100000) / pop : 0,
     fibre_km: (sum("fibre_enterree_m") + sum("fibre_aerien_m")) / 1000,
     adsl_km: sum("adsl_cuivre_m") / 1000,
-    part_gt10km_financier: pop ? (sum("habitants_gt10km_financier") / pop) * 100 : 0,
-    habitants_gt10km_financier: sum("habitants_gt10km_financier"),
+    part_gt10km_financier: pop ? (sum("habitants_gt10km_financier_cale") / pop) * 100 : 0,
+    habitants_gt10km_financier: sum("habitants_gt10km_financier_cale"),
     gini_mm: gini,
     top10_part_pct: top10,
   };
+}
+
+export function trier(rows, { key, dir }) {
+  return [...rows].sort((a, b) => {
+    const va = a[key];
+    const vb = b[key];
+    if (typeof va === "number" && typeof vb === "number") return (va - vb) * dir;
+    return String(va ?? "").localeCompare(String(vb ?? ""), "fr") * dir;
+  });
 }
 
 export function uniq(arr) {

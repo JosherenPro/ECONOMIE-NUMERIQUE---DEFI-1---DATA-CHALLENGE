@@ -18,6 +18,7 @@ const PRISE = "2021/2022";
 export function indicateurs({ summary, cantons, zones, optimisation, recommandations, benchmark }) {
   const nat = summary.national;
   const nl = summary.new_layers;
+  const poids = summary.score_priorite.poids.map((p) => `${p.libelle} ${dec(p.poids_pct, 0)} %`).join(", ");
   const findex = (benchmark.findex?.comparison || []).find((c) => c.iso === "TGO") || {};
   const findex2011 = (benchmark.findex?.togo_series || [])[0];
   const tgo = (benchmark.comparison || []).find((c) => c.iso === "TGO") || {};
@@ -46,7 +47,7 @@ export function indicateurs({ summary, cantons, zones, optimisation, recommandat
     ["F11", "Couverture du réseau mobile (20 km)", pct(nat.couverture_mobile_ponderee_pct), PRISE, "Mesure", GEO, "Surestime probablement l'usage ; des 0 % sont douteux."],
     ["F12", "Habitants à 1 km ou 5 km d'un point ou d'une agence", `${pct(nat.couverture_mm_1km_pct)} à 1 km d'un point · ${pct(nat.couverture_mm_5km_pct)} à 5 km · ${pct(nat.couverture_agence_5km_pct)} à 5 km d'une agence`, PRISE, "Estimation", `${GEO}, WorldPop`, "Distance à vol d'oiseau."],
     ["F13", "Habitants près d'un service numérique", pct(nat.couverture_combinee_pct), PRISE, "Estimation", `${GEO}, WorldPop`, "Rayons choisis : agence 15 km, datacenter 25 km, point 3 km."],
-    ["F14", "Zones blanches", `${fmt(nat.n_zones_blanches)} cantons · ${fmt(nat.pop_zones_blanches)} hab.`, PRISE, "Estimation", GEO, "Seuils : réseau sous 50 % et au moins 10 000 hab."],
+    ["F14", "Zones blanches", `${fmt(nat.n_zones_blanches)} cantons · ${fmt(nat.pop_zones_blanches)} hab., dont ${fmt(nat.zones_blanches_a_verifier_n)} cantons à 0 % à vérifier (${fmt(nat.zones_blanches_a_verifier_pop)} hab.)`, PRISE, "Estimation", GEO, `Seuils : réseau sous 50 % et au moins 10 000 hab. ${fmt(nat.petits_cantons_peu_couverts_n)} petits cantons peu couverts (${fmt(nat.petits_cantons_peu_couverts_pop)} hab.) sont comptés à part.`],
     ["F15", "Canton le plus peuplé en zone blanche", isolee ? `${isolee.canton} : ${fmt(isolee.population)} hab.` : "—", PRISE, "Estimation", GEO, "Dépend des seuils de F14."],
     ["F16", "Écoles en zone blanche et enseignement supérieur", `${fmt(nat.ecoles_zone_blanche)} écoles en zone blanche · ${fmt(nat.n_superieur)} établissements supérieurs`, PRISE, "Mesure", GEO, "Zone blanche définie par F14."],
     ["F17", "Parts par opérateur", `Togocom seul ${pct((nat.n_mm_togocom / nat.n_mobile_money) * 100)} · Moov seul ${pct((nat.n_mm_moov / nat.n_mobile_money) * 100)}`, PRISE, "Mesure", GEO, "Nombre de points, pas volume de transactions."],
@@ -58,8 +59,8 @@ export function indicateurs({ summary, cantons, zones, optimisation, recommandat
     ["F23", "Écart entre population et points (Duncan) et poids du Grand Lomé", `Préfectures : ${dec(duncan.agents_prefectures, 3)} (points), ${dec(duncan.agences_prefectures, 3)} (agences) ; Grand Lomé : ${pct(duncan.part_agents_grand_lome_pct)} des points pour ${pct(duncan.part_population_grand_lome_pct)} des habitants`, PRISE, "Estimation", CALC, "Dépend de l'échelle choisie."],
     ["F24", "Cantons sous la moyenne de points mobile money", `${fmt(cantons.filter((c) => c.ecart_service_mobile > 0).length)} cantons sous la moyenne de ${dec(nat.agents_par_1000, 2)} point pour 1 000 hab.`, PRISE, "Estimation", CALC, "La moyenne nationale sert de cible."],
     ["F25", "Indice d'accès numérique", `${dec(nat.indice_acces)} sur 100 en moyenne`, PRISE, "Estimation", CALC, "Classement relatif entre cantons."],
-    ["F26", "Score de priorité", `${dec(nat.score_priorite)} en moyenne · ${dec(Math.max(...cantons.map(champ("score_priorite"))))} au maximum`, PRISE, "Estimation", CALC, "Poids choisis : 50 % habitants loin d'un service, 35 % leur densité, 15 % manque de points mobile money."],
-    ["F27", "Niveau de priorité", `Haute ${niveaux("Haute")} · Moyenne ${niveaux("Moyenne")} · Faible ${niveaux("Faible")} cantons`, PRISE, "Estimation", CALC, "Cantons répartis en trois tiers selon le score."],
+    ["F26", "Score de priorité", `${dec(nat.score_priorite)} en moyenne · ${dec(Math.max(...cantons.map(champ("score_priorite"))))} au maximum`, PRISE, "Estimation", CALC, `Poids choisis par l'équipe : ${poids}.`],
+    ["F27", "Niveau de priorité", `Haute ${niveaux("Haute")} · Moyenne ${niveaux("Moyenne")} · Faible ${niveaux("Faible")} cantons`, PRISE, "Estimation", CALC, "Trois tiers selon le score, pour les cantons et, à part, pour les préfectures."],
     ["F28", "Points et agences à ajouter", `${fmt(n("missing_agents"))} points · ${fmt(somme(summary.prefectures, champ("missing_agences")))} agences`, PRISE, "Estimation", CALC, "Points calculés par canton, agences par préfecture."],
     ["F29", "Meilleurs emplacements pour de nouveaux points", `${fmt(optimisation.k)} points : +${fmt(optimisation.population_supplementaire)} hab., de ${pct(optimisation.couverture_actuelle_pct)} à ${pct(optimisation.couverture_finale_pct)}`, PRISE, "Estimation", CALC, "Emplacements choisis parmi les marchés seulement."],
     ["F30", "Habitants rapprochés, sans double compte", `+${fmt(somme(sites, champ("impact_incremental")))} hab. pour les ${fmt(sites.length)} points listés`, PRISE, "Estimation", CALC, "Calculé pour les nouveaux points seulement."],
@@ -70,7 +71,7 @@ export function indicateurs({ summary, cantons, zones, optimisation, recommandat
     ["F35", "Câbles fibre et cuivre", `${fmt(nl.F35.fibre_enterree_km + nl.F35.fibre_aerien_km)} km de fibre · ${fmt(nl.F35.adsl_cuivre_km)} km de cuivre · ${fmt(nl.F35.cantons_fibre)} cantons avec fibre`, PRISE, "Mesure", GEO, "Longueur posée, pas capacité ni abonnés."],
     ["F36", "Écoles et connectivité", `${fmt(nl.F36.n_ecoles)} écoles ; connectivité non publiée`, PRISE, "Mesure", GEO, "Indicateurs de connexion vides."],
     ["F37", "Habitants à 5 km de la Poste, de la CEET (électricité), de la TdE (eau)", `${pct(nat.habitants_lt5km_poste_pct)} · ${pct(nat.habitants_lt5km_ceet_pct)} · ${pct(nat.habitants_lt5km_tde_pct)}`, PRISE, "Mesure", GEO, "Distance à une agence, pas raccordement."],
-    ["F38", "Services financiers à plus de 10 km", `${pct(nl.F38.part_habitants_gt10km_financier_pct)} des habitants · ${fmt(nl.F38.n_assurances)} assurances`, PRISE, "Mesure", GEO, "Présence d'un site, pas son activité."],
+    ["F38", "Services financiers à plus de 10 km", `${pct(nat.part_habitants_gt10km_financier_pct)} des habitants · ${fmt(nl.F38.n_assurances)} assurances`, PRISE, "Estimation", `${GEO}, WorldPop`, `Part ramenée au recensement, limitée à 100 % dans ${fmt(nat.cantons_gt10km_plafonnes_n)} cantons.`],
     ["F39", "Établissements de santé", fmt(nl.F39.n_formations_sanitaires), PRISE, "Mesure", GEO, "Équipement non publié."],
     ["F40", "Indice des services publics", `${dec(nl.F40.indice_moyen)} sur 100 · ${fmt(nl.F40.cantons_sans_service_proximite)} cantons sous 50 % partout`, PRISE, "Estimation", CALC, "Moyenne simple de trois parts."],
   ];

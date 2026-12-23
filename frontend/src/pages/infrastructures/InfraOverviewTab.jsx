@@ -9,7 +9,7 @@ export default function InfraOverviewTab({ nl, nat, filters }) {
       <div className="c3"><Kpi label="Câbles fibre et cuivre" value={fmt(nl.F35.fibre_enterree_km + nl.F35.fibre_aerien_km + nl.F35.adsl_cuivre_km)} unit="km" note="Longueur totale au sol et sur poteaux" /></div>
       <div className="c3"><Kpi label="Écoles primaires" value={fmt(nl.F36.n_ecoles)} unit="écoles" note={`${fmt(nl.F36.ecoles_zone_blanche)} en zone blanche`} /></div>
       <div className="c3"><Kpi label="Établissements de santé" value={fmt(nl.F39.n_formations_sanitaires)} unit="établissements" note="Hôpitaux, centres et unités de soins" /></div>
-      <div className="c3"><Kpi label="Habitants à plus de 10 km d'un service financier" value={compact(nl.F38.habitants_gt10km_financier)} unit="hab." note={`Estimation · ${pct(nl.F38.part_habitants_gt10km_financier_pct)} de la population`} /></div>
+      <div className="c3"><Kpi label="Habitants à plus de 10 km d'un service financier" value={compact(nat.habitants_gt10km_financier)} unit="hab." note={`Estimation · ${pct(nat.part_habitants_gt10km_financier_pct)} de la population`} /></div>
 
       <div className="c7">
         <Panel

@@ -1,6 +1,8 @@
 # Référentiel KPI fusionné — Défi 1 « Économie numérique au Togo »
 
-> **Objectif.** Le projet final n'est ni A ni B : c'est **un seul dashboard** qui reprend, pour chaque thème, le KPI le plus fiable, le plus fin et le plus actionnable des deux projets. Ce fichier est la **liste de référence** (F01–F34) à implémenter ; le détail de chaque KPI source (A1–A67, B1–B52) et les anomalies citées (§5.2, §5.3, §6.3) sont dans `../KPI_DASHBOARDS.md`.
+> **Document historique, valeurs anciennes.** Il décrit le travail d'avant la fusion. Pour les valeurs et définitions actuelles, voir [le dictionnaire des KPI](../../Dictionnaire_KPI_Defi1.pdf) et [le README](../../README.md).
+
+> **Objectif.** Le projet final n'est ni A ni B : c'est **un seul dashboard** qui reprend, pour chaque thème, le KPI le plus fiable, le plus fin et le plus actionnable des deux projets. Ce fichier est la **liste de référence** (F01–F34) à implémenter ; le détail de chaque KPI source (A1–A67, B1–B52) et les anomalies citées (§5.2, §5.3, §6.3) sont dans `KPI_DASHBOARDS.md` (absent du dépôt).
 >
 > **Étiquettes d'origine** : **[A]** repris de A · **[B]** repris de B · **[A+B]** fusion des deux méthodes · **[FIX]** repris de B avec correction (§5.2–5.3) · **[NEW]** n'existe dans aucun des deux, rendu possible par la fusion.
 >

@@ -1,5 +1,6 @@
 import { Panel, Pill } from "../components/ui";
 import { fmt, dec } from "../format";
+import { TERMES } from "../lexique";
 import { indicateurs } from "./methodologie/indicateurs";
 
 const SOURCES = [
@@ -46,10 +47,17 @@ const LIBELLES = {
 };
 const libelle = (k) => LIBELLES[k] || k;
 
+const ecart = (v) => `${v > 0 ? "+" : "−"}${dec(Math.abs(v), 1)} %`;
+
+function Statut({ controle }) {
+  const ok = controle.statut === "OK";
+  return <Pill tone={ok ? "faible" : "haute"}>{ok ? "Réussi" : "Alerte"}</Pill>;
+}
+
 export default function Methodologie({ data }) {
   const { summary } = data;
   const q = summary.quality;
-  const ecart = q.Q2.plus_grands_ecarts[0];
+  const score = summary.score_priorite;
   const horsLimites = Object.entries(q.points_hors_polygones || {})
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);
@@ -106,6 +114,44 @@ export default function Methodologie({ data }) {
         </div>
 
         <div className="c6">
+          <Panel
+            title="Score de priorité : poids et effet réel"
+            aide={<><b>Formule</b>Chaque critère est divisé par sa plus forte valeur dans le pays, multiplié par son poids, puis les quatre sont additionnés. Le résultat va de 0 à 100.<b>Part réelle</b>Ce que le critère apporte au score moyen des cantons. Elle diffère du poids choisi, car certains critères valent presque 0 dans beaucoup de cantons.</>}
+            lecture="Les poids sont un choix de l'équipe, pas une mesure."
+          >
+            <div className="tblwrap">
+              <table className="tbl tbl-compact">
+                <thead><tr><th>Critère</th><th className="n">Poids choisi</th><th className="n">Part réelle dans le score</th></tr></thead>
+                <tbody>
+                  {score.poids.map((p) => (
+                    <tr key={p.cle}><td>{p.libelle}</td><td className="n">{dec(p.poids_pct, 0)} %</td><td className="n">{dec(p.contribution_moyenne_pct, 1)} %</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="c6">
+          <Panel
+            title="Et avec d'autres poids ?"
+            aide={<><b>De quoi il s'agit</b>Le classement des cantons est refait avec d'autres poids, puis comparé au classement retenu.<b>Poids essayés</b>Dans le même ordre que les critères du tableau voisin.<b>{TERMES.correlation.terme}</b>{TERMES.correlation.def}</>}
+            lecture="Une corrélation de 1 veut dire que l'ordre des cantons ne change pas."
+          >
+            <div className="tblwrap">
+              <table className="tbl tbl-compact">
+                <thead><tr><th>Essai</th><th className="n">Poids essayés (%)</th><th className="n">Corrélation de rang</th><th className="n">Cantons communs dans les 20 premiers</th></tr></thead>
+                <tbody>
+                  {score.sensibilite.map((s) => (
+                    <tr key={s.nom}><td>{s.nom}</td><td className="n">{score.poids.map((p) => dec(s.poids[p.cle], 0)).join(" / ")}</td><td className="n">{dec(s.spearman, 3)}</td><td className="n">{fmt(s.top20_communs)} sur 20</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="c6">
           <Panel title="Limites à connaître">
             <ul className="liste">
               {summary.meta.limites.map((l) => <li key={l}>{l}</li>)}
@@ -118,14 +164,15 @@ export default function Methodologie({ data }) {
             <ul className="liste">
               <li>
                 <b>Totaux</b> : population, points mobile money et agences concordent avec les sources.{" "}
-                <Pill tone={q.Q1.statut === "OK" ? "faible" : "haute"}>{q.Q1.statut === "OK" ? "Réussi" : "Échec"}</Pill>
+                <Statut controle={q.Q1} />
               </li>
               <li>
-                <b>Population</b> : avant recalage sur le RGPH-5, WorldPop s'en écartait jusqu'à {dec(q.Q2.max_abs_pct, 1)} % ({ecart.prefecture}).
-                Ce contrôle mesure l'écart, il n'a pas de seuil d'échec.
+                <b>Population</b> : avant recalage, WorldPop s'écarte du recensement de plus de {dec(q.Q2.seuil_pct, 0)} % dans {fmt(q.Q2.alertes.length)} préfecture{q.Q2.alertes.length > 1 ? "s" : ""}
+                {q.Q2.alertes.length > 0 && <> : {q.Q2.alertes.map((e) => `${e.prefecture} (${ecart(e.ecart_pct)})`).join(", ")}</>}.{" "}
+                <Statut controle={q.Q2} />
               </li>
-              <li><b>Rattachement</b> : {fmt(q.Q3.cantons_rattaches)} cantons sur {fmt(q.Q3.total)} sont rattachés à une préfecture.</li>
-              <li><b>Dates</b> : {Object.entries(q.Q4.millesimes).map(([k, v]) => `${libelle(k)} ${v}`).join(", ")}.</li>
+              <li><b>Rattachement</b> : {fmt(q.Q3.cantons_rattaches)} cantons sur {fmt(q.Q3.total)} sont rattachés à une préfecture. {q.Q3.detail} <Statut controle={q.Q3} /></li>
+              <li><b>Dates</b> : {Object.entries(q.Q4.millesimes).map(([k, v]) => `${libelle(k)} ${v}`).join(", ")}. {q.Q4.detail} <Statut controle={q.Q4} /></li>
             </ul>
             <details className="mt3">
               <summary>Voir le détail</summary>
@@ -148,7 +195,7 @@ export default function Methodologie({ data }) {
                         <td>{e.prefecture}</td>
                         <td className="n">{fmt(e.worldpop)}</td>
                         <td className="n">{fmt(e.rgph)}</td>
-                        <td className="n">{dec(e.ecart_pct, 1)} %</td>
+                        <td className="n">{ecart(e.ecart_pct)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,8 +1,24 @@
 import { useMemo } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
-import { Panel, ChartTip, Gauge, StatLine } from "../components/ui";
+import { Panel, ChartTip } from "../components/ui";
 import { fmt, dec, pct, compact } from "../format";
 import { TERMES } from "../lexique";
+
+const OPERATEURS = [
+  ["n_mm_togocom", "Togocom seul", "var(--s1)"],
+  ["n_mm_moov", "Moov seul", "var(--s2)"],
+  ["n_mm_multi", "Togocom et Moov", "var(--s3)"],
+  ["n_mm_nsp", "Non précisé", "var(--line-2)"],
+];
+
+function TickRegion({ x, y, payload, populations }) {
+  return (
+    <text x={x} y={y} textAnchor="middle" fontSize={10}>
+      <tspan x={x} dy="0.8em" fill="var(--ink-3)">{payload.value}</tspan>
+      <tspan x={x} dy="1.4em" fill="var(--ink-2)" fontWeight="600">{compact(populations[payload.value])}</tspan>
+    </text>
+  );
+}
 
 export default function Regions({ data, filters }) {
   const regions = useMemo(() => {
@@ -10,6 +26,15 @@ export default function Regions({ data, filters }) {
     return [...data.summary.regions].sort((a, b) => b.population - a.population);
   }, [data.summary.regions, filters.region]);
 
+  const operateursParRegion = regions.map(({ region }) => {
+    const sub = data.cantons.filter((c) => c.region === region);
+    return {
+      region,
+      ...Object.fromEntries(OPERATEURS.map(([k]) => [k, sub.reduce((s, c) => s + (Number(c[k]) || 0), 0)])),
+    };
+  });
+
+  const populations = Object.fromEntries(regions.map((r) => [r.region, r.population]));
   const chartData = regions.map((r) => ({
     region: r.region,
     couverture: r.couverture_combinee_pct,
@@ -20,32 +45,17 @@ export default function Regions({ data, filters }) {
   return (
     <div className="page is-active">
       <div className="grid">
-        {regions.map((r) => (
-          <div className={filters.region ? "c5" : "c4"} key={r.region}>
-            <Panel title={r.region}>
-              <div className="region-anneau">
-                <Gauge value={r.couverture_combinee_pct} label="Près d'un service numérique" color="var(--s1)" />
-                <div className="region-chiffres">
-                  <StatLine k="Population" v={compact(r.population)} />
-                  <StatLine k="Points mobile money" v={fmt(r.n_mobile_money)} />
-                  <StatLine k="Zones blanches" v={fmt(r.n_zones_blanches)} />
-                </div>
-              </div>
-            </Panel>
-          </div>
-        ))}
-
-        <div className={filters.region ? "c7" : "c4"}>
+        <div className="c6">
           <Panel
-            title="Par région : réseau mobile et proximité d'un service"
+            title="Par région : population, réseau mobile et proximité d'un service"
             expandable
-            aide={<><b>{TERMES.reseau.terme}</b>{TERMES.reseau.def}<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
+            aide={<><b>Sous chaque région</b>Son nombre d'habitants (RGPH-5 2022).<b>{TERMES.reseau.terme}</b>{TERMES.reseau.def}<b>{TERMES.service.terme}</b>{TERMES.service.def}</>}
             lecture={chartData.length > 1 && <>L'écart entre les deux mesures est le plus grand dans la région <b>{ecartMax.region}</b>.</>}
           >
-            <ResponsiveContainer width="100%" height={200}>
+            <ResponsiveContainer width="100%" height={300}>
               <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="region" interval={0} tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="region" interval={0} height={38} tick={<TickRegion populations={populations} />} axisLine={false} tickLine={false} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v} %`} />
                 <Tooltip content={<ChartTip formatter={(v) => pct(v)} />} />
                 <Bar isAnimationActive={false} dataKey="mobile" name="Réseau mobile" fill="var(--s3)" radius={[2, 2, 0, 0]} maxBarSize={26} />
@@ -55,6 +65,31 @@ export default function Regions({ data, filters }) {
             <div className="legend">
               <span className="lg"><span className="key" style={{ background: "var(--s3)" }} />Réseau mobile</span>
               <span className="lg"><span className="key" style={{ background: "var(--s1)" }} />Près d'un service numérique</span>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="c6">
+          <Panel
+            title="Points mobile money par région et opérateur"
+            expandable
+            aide={<><b>De quoi il s'agit</b>Chaque barre additionne les points d'une région, découpés par opérateur accepté.<b>Source</b>Registre des agents, Géoportail national.</>}
+          >
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={operateursParRegion} layout="vertical" margin={{ top: 4, right: 12, left: 10, bottom: 0 }}>
+                <CartesianGrid stroke="var(--grid)" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 10, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} tickFormatter={(v) => compact(v)} />
+                <YAxis type="category" dataKey="region" width={72} interval={0} tick={{ fontSize: 11, fill: "var(--ink-3)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTip formatter={(v) => fmt(v)} />} />
+                {OPERATEURS.map(([k, nom, couleur]) => (
+                  <Bar key={k} isAnimationActive={false} dataKey={k} name={nom} stackId="a" fill={couleur} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="legend">
+              {OPERATEURS.map(([k, nom, couleur]) => (
+                <span className="lg" key={k}><span className="key" style={{ background: couleur }} />{nom}</span>
+              ))}
             </div>
           </Panel>
         </div>

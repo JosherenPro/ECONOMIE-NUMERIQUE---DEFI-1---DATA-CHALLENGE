@@ -3,10 +3,9 @@ import {
   ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from "recharts";
 import { Panel, Kpi, ChartTip, BarList } from "../components/ui";
-import Donut from "../components/Donut";
 import { filterCantons } from "../lib/agg";
 import { fmt, dec, compact, SERIES } from "../format";
-import { TERMES } from "../lexique";
+import { TERMES, defScore } from "../lexique";
 
 const axe = { tick: { fontSize: 10, fill: "var(--ink-3)" }, axisLine: false, tickLine: false };
 
@@ -55,7 +54,7 @@ export default function Operateurs({ data, filters }) {
             aide={<><b>De quoi il s'agit</b>Chaque point est classé une seule fois selon les opérateurs qu'il accepte.<b>Source</b>Registre des agents, Géoportail national.</>}
             lecture={<><b>{part("n_mm_multi")} %</b> des points acceptent Togocom et Moov ; {part("n_mm_togocom")} % ne prennent que Togocom et {part("n_mm_moov")} % que Moov.</>}
           >
-            <Donut items={operateurs} />
+            <BarList className="large" items={operateurs} />
           </Panel>
         </div>
 
@@ -90,7 +89,7 @@ export default function Operateurs({ data, filters }) {
         <div className="c6">
           <Panel
             title="Cantons à un seul opérateur"
-            aide={<><b>De quoi il s'agit</b>Cantons où les points mobile money ne sont rattachés qu'à Togocom, ou qu'à Moov.<b>{TERMES.score.terme}</b>{TERMES.score.def}<b>Cantons signalés</b>Un seul opérateur, des habitants loin d'un service numérique et un score d'au moins 25.</>}
+            aide={<><b>De quoi il s'agit</b>Cantons où les points mobile money ne sont rattachés qu'à Togocom, ou qu'à Moov.<b>{TERMES.score.terme}</b>{defScore(data.summary.score_priorite)}<b>Cantons signalés</b>Un seul opérateur, des habitants loin d'un service numérique et un score d'au moins 25.</>}
             lecture="Classés du plus au moins prioritaire."
           >
             <div className="tblwrap table-scroll">

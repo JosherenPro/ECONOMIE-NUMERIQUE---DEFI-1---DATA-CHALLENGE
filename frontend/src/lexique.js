@@ -1,4 +1,5 @@
 // Source unique des définitions : la page Lexique et les bulles « ? » lisent ce fichier.
+import { dec } from "./format.js";
 
 export const TERMES = {
   service: {
@@ -17,13 +18,25 @@ export const TERMES = {
     terme: "Zone blanche",
     def: "Canton où moins de 50 % des habitants sont couverts par le réseau mobile et qui compte au moins 10 000 habitants.",
   },
+  aVerifier: {
+    terme: "Zone blanche à vérifier",
+    def: "Zone blanche où la source officielle indique 0 % de couverture. Ce zéro peut être réel ou venir d'une donnée non renseignée : il faut vérifier sur le terrain avant d'investir.",
+  },
+  petitCanton: {
+    terme: "Petit canton peu couvert",
+    def: "Canton couvert à moins de 50 % par le réseau mobile, mais qui compte moins de 10 000 habitants. Il n'est pas compté dans les zones blanches.",
+  },
+  sansReseau: {
+    terme: "Habitants sans réseau mobile",
+    def: "Population multipliée par la part non couverte par le réseau mobile, canton par canton. C'est une estimation.",
+  },
   score: {
     terme: "Score de priorité (0 à 100)",
-    def: "Plus il est haut, plus le territoire est à traiter en premier. Il pèse les habitants loin d'un service numérique (50 %), leur nombre au km² (35 %) et le manque de points mobile money par rapport à la moyenne nationale (15 %). Pour une préfecture ou une région, c'est la moyenne de ses cantons.",
+    // la définition vient de defScore : les poids sont lus dans les données
   },
   niveau: {
     terme: "Niveau de priorité",
-    def: "Haute, moyenne ou faible : les cantons sont répartis en trois groupes de taille proche selon leur score. Les préfectures et les régions utilisent les mêmes seuils.",
+    def: "Haute, moyenne ou faible : les cantons sont répartis en trois groupes de taille proche selon leur score. Les 39 préfectures sont réparties de la même façon, entre elles.",
   },
   indiceAcces: {
     terme: "Indice d'accès numérique (0 à 100)",
@@ -196,8 +209,14 @@ export const TERMES = {
   },
 };
 
+export function defScore({ poids, sensibilite }) {
+  const criteres = poids.map((p) => `${p.libelle} : poids de ${dec(p.poids_pct, 0)} %, part réelle de ${dec(p.contribution_moyenne_pct, 0)} %`).join(" ; ");
+  const accord = Math.min(...sensibilite.map((s) => s.spearman));
+  return `Plus il est haut, plus le territoire est à traiter en premier. Il additionne quatre critères, chacun rapporté à la plus forte valeur du pays. ${criteres}. La part réelle est ce que le critère apporte au score moyen. Avec d'autres poids, la corrélation entre les classements reste d'au moins ${dec(accord, 3)} sur 1. Pour une préfecture ou une région, le score est la moyenne de ses cantons.`;
+}
+
 export const GROUPES = [
-  ["Couverture et priorité", ["service", "loin", "reseau", "zoneBlanche", "score", "niveau", "indiceAcces", "indiceServices", "ecartService", "canton", "volOiseau", "pondere"]],
+  ["Couverture et priorité", ["service", "loin", "reseau", "zoneBlanche", "aVerifier", "petitCanton", "sansReseau", "score", "niveau", "indiceAcces", "indiceServices", "ecartService", "canton", "volOiseau", "pondere"]],
   ["Mobile money et services financiers", ["pointMm", "agence", "deux", "unSeul", "servicesFinanciers", "microfinance"]],
   ["Infrastructures et services", ["fibre", "cuivre", "datacenter", "distributeur", "ceet", "tde", "sante", "usp", "cms", "chr"]],
   ["Comparaison avec les pays voisins", ["abonnements", "internautes", "hautDebit", "compte", "pib"]],

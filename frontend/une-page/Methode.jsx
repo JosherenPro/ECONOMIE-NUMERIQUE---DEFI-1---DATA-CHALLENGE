@@ -59,6 +59,17 @@ function couches(nat, opti) {
   ];
 }
 
+// les comptages de la fiche d'un canton : couche du Géoportail, colonne du CSV, fichier des points
+function comptages(nat) {
+  return [
+    ["Mobile money", fmt(nat.n_mobile_money), "Agents mobile money", "n_mobile_money", "/data/points_mobile_money.geojson"],
+    ["Agences télécom", fmt(nat.n_agences), "Agences - Télécom", "n_agences", "/data/points_agences.geojson"],
+    ["Banques et microfin.", fmt(nat.n_banques + nat.n_microfinance), "Banques ; Micro-finance", "n_banques + n_microfinance", "/data/points_services.geojson"],
+    ["Écoles", fmt(nat.n_ecoles), "Établissements scolaires - École primaire", "n_ecoles", "/data/points_ecoles.geojson"],
+    ["Santé", fmt(nat.n_sante), "Formations sanitaires", "n_sante", "/data/points_sante.geojson"],
+  ];
+}
+
 function Statut({ nom }) {
   return <Pill tone={TONS[nom]}>{nom}</Pill>;
 }
@@ -116,6 +127,12 @@ export default function Methode({ data }) {
         <div className="c12">
           <Panel title="Les indicateurs de la carte">
             <Tableau entetes={["Indicateur", "Valeur nationale", "Calcul", "Statut", "Code"]} lignes={indicateursCarte(nat, poids).map(([code, nom, valeur, calcul, statut]) => [nom, valeur, calcul, <Statut nom={statut} />, code])} />
+          </Panel>
+        </div>
+
+        <div className="c12">
+          <Panel title="Les comptages de la fiche d'un canton" lecture="Chaque nombre compte les points de la couche du Géoportail situés dans le canton (campagne PRISE 2021/2022). 0 veut dire aucun point recensé, pas forcément aucun sur place. Ces colonnes sont dans le CSV par canton.">
+            <Tableau entetes={["Chiffre de la fiche", "Total pays", "Couche du Géoportail", "Colonne du CSV", "Données"]} lignes={comptages(nat).map(([nom, total, couche, colonne, url]) => [nom, total, couche, <code>{colonne}</code>, <a href={url} download>Télécharger</a>])} />
           </Panel>
         </div>
 
